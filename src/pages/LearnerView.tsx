@@ -140,7 +140,7 @@ const LearningCurveReport = ({
   const improvement = postScore - preScore;
   const postColor = postScore >= 80 ? "text-emerald-400" : postScore >= 50 ? "text-amber-400" : "text-red-400";
   const improvColor = improvement > 0 ? "text-emerald-400" : improvement === 0 ? "text-amber-400" : "text-red-400";
-  const r = 38;
+  const r = 22;
   const circ = 2 * Math.PI * r;
 
   return (
@@ -155,24 +155,24 @@ const LearningCurveReport = ({
         transition={{ type: "spring", stiffness: 300, delay: 0.2 }}
         className="text-5xl block mb-3"
       >
-        {improvement >= 20 ? "🚀" : improvement >= 5 ? "📈" : improvement >= 0 ? "✅" : "💪"}
+        {improvement >= 20 ? "👩🏻" : improvement >= 5 ? "📈" : improvement >= 0 ? "✅" : "💪"}
       </motion.span>
 
       <h2 className="font-heading text-2xl font-bold mb-1">Learning Complete!</h2>
       <p className="text-sm text-muted-foreground mb-6">"{courseName}"</p>
 
-      <div className="w-full mb-6 p-4 rounded-2xl bg-white/[0.04] border border-white/[0.07]">
+      <div className="w-full mb-6 p-4 rounded-2xl" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
         <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-4 font-medium">Learning Curve</p>
         <div className="flex items-end justify-center gap-6 mb-4 h-28">
           <div className="flex flex-col items-center gap-1.5">
             <span className="text-xs font-heading font-bold text-muted-foreground">{preScore}%</span>
-            <div className="w-10 bg-white/[0.06] rounded-t-lg overflow-hidden" style={{ height: "80px" }}>
+            <div className="w-10 rounded-lg overflow-hidden flex items-end" style={{ height: "80px", background: "var(--muted)" }}>
               <motion.div
                 initial={{ height: 0 }}
                 animate={{ height: `${preScore}%` }}
                 transition={{ duration: 0.8, delay: 0.3, ease: "easeOut" }}
-                className="w-full bg-white/20 rounded-t-lg"
-                style={{ marginTop: `${100 - preScore}%` }}
+                className="w-full rounded-t-lg"
+                style={{ backgroundColor: "var(--fg-muted)" }}
               />
             </div>
             <span className="text-[9px] text-muted-foreground/60">Before</span>
@@ -185,7 +185,7 @@ const LearningCurveReport = ({
           </div>
           <div className="flex flex-col items-center gap-1.5">
             <span className={`text-xs font-heading font-bold ${postColor}`}>{postScore}%</span>
-            <div className="w-10 bg-white/[0.06] rounded-t-lg overflow-hidden" style={{ height: "80px" }}>
+            <div className="w-10 rounded-lg overflow-hidden flex items-end" style={{ height: "80px", background: "var(--muted)" }}>
               <motion.div
                 initial={{ height: 0 }}
                 animate={{ height: `${postScore}%` }}
@@ -202,11 +202,11 @@ const LearningCurveReport = ({
             <div key={label} className="flex flex-col items-center gap-1">
               <div className="relative">
                 <svg width="56" height="56" className="-rotate-90">
-                  <circle cx={28} cy={28} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={6} />
+                  <circle cx={28} cy={28} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={5} />
                   <motion.circle
                     cx={28} cy={28} r={r} fill="none"
                     stroke={dim ? "rgba(255,255,255,0.2)" : val >= 80 ? "#4ade80" : val >= 50 ? "#fbbf24" : "#f87171"}
-                    strokeWidth={6} strokeLinecap="round"
+                    strokeWidth={5} strokeLinecap="round"
                     initial={{ strokeDasharray: `0 ${circ}` }}
                     animate={{ strokeDasharray: `${(val / 100) * circ} ${circ - (val / 100) * circ}` }}
                     transition={{ duration: 0.9, delay: dim ? 0.3 : 0.6 }}
@@ -235,7 +235,7 @@ const LearningCurveReport = ({
       <motion.button
         whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.02 }}
         onClick={onShare}
-        className="w-full py-3.5 rounded-2xl bg-primary text-black font-heading font-bold text-sm flex items-center justify-center gap-2 mb-3"
+        className="w-full py-3.5 rounded-2xl bg-primary text-primary-foreground font-heading font-bold text-sm flex items-center justify-center gap-2 mb-3"
       >
         <Share2 className="w-4 h-4" /> Share this course
       </motion.button>
@@ -243,7 +243,7 @@ const LearningCurveReport = ({
   );
 };
 
-// ─── Email Gate (naye wali styling) ──────────────────────────
+// ─── Email Gate ───────────────────────────────────────────────
 const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: string) => void }) => {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -265,17 +265,17 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 relative overflow-hidden bg-black text-white">
+    <div className="min-h-screen flex items-center justify-center p-6 relative overflow-hidden" style={{ background: "var(--bg)", color: "var(--fg)" }}>
       <div className="absolute inset-0 overflow-hidden">
         <div className="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] bg-primary/10 rounded-full blur-[140px]" />
         <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-secondary/10 rounded-full blur-[120px]" />
       </div>
       <motion.div
         initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }}
-        className="glass-card p-10 w-full max-w-md relative z-10 rounded-[32px] border-white/10 shadow-2xl"
+        className="glass-card p-10 w-full max-w-md relative z-10 rounded-[32px] shadow-2xl"
       >
         <div className="flex items-center justify-center mb-8">
-          <div className="px-4 py-2 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-2">
+          <div className="px-4 py-2 rounded-2xl flex items-center gap-2" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
             <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
             <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Tapsy Microlearning</span>
           </div>
@@ -286,12 +286,12 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
             <p className="text-xl font-bold font-heading text-primary">{course.cardCount}</p>
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Cards</p>
           </div>
-          <div className="w-px h-8 bg-white/10" />
+          <div className="w-px h-8" style={{ background: "var(--border)" }} />
           <div className="text-center">
             <p className="text-xl font-bold font-heading text-secondary">~{course.cardCount * 2}</p>
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Mins</p>
           </div>
-          <div className="w-px h-8 bg-white/10" />
+          <div className="w-px h-8" style={{ background: "var(--border)" }} />
           <div className="text-center">
             <p className="text-xl font-bold font-heading">🧠</p>
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Adaptive</p>
@@ -320,10 +320,10 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
           <motion.button
             whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
             onClick={handleSubmit} disabled={loading}
-            className="w-full flex items-center justify-center gap-3 py-4 rounded-2xl bg-primary text-black font-heading font-bold text-base shadow-xl transition-all disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-3 py-4 rounded-2xl bg-primary text-primary-foreground font-heading font-bold text-base shadow-xl transition-all disabled:opacity-50"
           >
             {loading
-              ? <div className="w-6 h-6 border-2 border-black/30 border-t-black rounded-full animate-spin" />
+              ? <div className="w-6 h-6 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
               : <>Enter Course <ArrowRight className="w-5 h-5" /></>}
           </motion.button>
         </div>
@@ -344,18 +344,15 @@ const LearnerView = () => {
   const [allCards, setAllCards] = useState<CourseCard[]>([]);
   const [adaptiveCards, setAdaptiveCards] = useState<CourseCard[]>([]);
 
-  // ── Phase state ───────────────────────────────────────────
   const [phase, setPhase] = useState<LearnerPhase>("email");
   const [learnerEmail, setLearnerEmail] = useState<string | null>(null);
 
-  // ── Assessment state ──────────────────────────────────────
   const [preScore, setPreScore] = useState<number | null>(null);
   const [postScore, setPostScore] = useState<number | null>(null);
   const [preQuestions, setPreQuestions] = useState<AssessmentQuestion[]>([]);
   const [preAnswers, setPreAnswers] = useState<number[]>([]);
   const [courseCardContent, setCourseCardContent] = useState<CardContentSummary[]>([]);
 
-  // ── UI state ──────────────────────────────────────────────
   const [current, setCurrent] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [showConfetti, setShowConfetti] = useState(false);
@@ -367,13 +364,11 @@ const LearnerView = () => {
   const [showNav, setShowNav] = useState(false);
   const [filterStarred, setFilterStarred] = useState(false);
 
-  // ── Activity tracking ─────────────────────────────────────
   const [cardActivity, setCardActivity] = useState<CardActivity[]>([]);
   const cardEnteredAt = useRef<number>(Date.now());
   const touchStartY = useRef<number>(0);
   const touchStartX = useRef<number>(0);
 
-  // ── Init cardActivity when adaptiveCards load ─────────────
   useEffect(() => {
     if (adaptiveCards.length === 0) return;
     setCardActivity(
@@ -404,7 +399,6 @@ const LearnerView = () => {
     });
   }, [shareId]);
 
-  // ── Track to DB ───────────────────────────────────────────
   useEffect(() => {
     if (!course || !learnerEmail || !shareId || phase === "email" || phase === "pre-assessment") return;
     const completed = phase === "report";
@@ -449,7 +443,6 @@ const LearnerView = () => {
     });
   };
 
-  // ── Phase handlers ────────────────────────────────────────
   const handleEmailEnter = (email: string) => {
     setLearnerEmail(email);
     localStorage.setItem(`tapsy_email_${course?.id}`, email);
@@ -460,7 +453,6 @@ const LearnerView = () => {
     setPreScore(score);
     setPreAnswers(answers);
     setPreQuestions(questions);
-
     const count = getAdaptiveCardCount(allCards.length, score);
     let selected: CourseCard[];
     if (score >= 80) {
@@ -552,7 +544,6 @@ const LearnerView = () => {
     return total === 0 ? 0 : Math.round((votes / total) * 100);
   };
 
-  // ── Render card content (naye wali styling exactly same) ──
   const renderCardContent = (card: CourseCard) => {
     if (card.type === "podcast") {
       const c = card as any;
@@ -570,19 +561,19 @@ const LearnerView = () => {
       return (
         <div className="flex-1 flex flex-col p-8 justify-center">
           <h2 className="font-heading text-2xl md:text-3xl font-bold mb-6 text-center leading-tight tracking-tight">{renderMarkdownText(c.title)}</h2>
-          <div className="relative w-full aspect-video rounded-3xl overflow-hidden bg-white/5 border border-white/10 shadow-2xl mb-8 group/video">
+          <div className="relative w-full aspect-video rounded-3xl overflow-hidden border shadow-2xl mb-8 group/video" style={{ background: "var(--muted)", borderColor: "var(--border)" }}>
             {c.imageUrl ? (
               <img src={c.imageUrl} alt={c.title} className="w-full h-full object-cover transition-transform group-hover/video:scale-105" />
             ) : videoId ? (
               <iframe src={`https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0&modestbranding=1`} className="absolute inset-0 w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
             ) : (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-white/20">
+              <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-muted-foreground">
                 <Layout className="w-10 h-10" />
                 <p className="text-xs font-bold uppercase tracking-widest">Video Experience</p>
               </div>
             )}
           </div>
-          {c.body && <div className="bg-white/5 border border-white/5 rounded-2xl p-4 text-muted-foreground leading-relaxed text-center text-sm italic">{renderMarkdownText(c.body)}</div>}
+          {c.body && <div className="rounded-2xl p-4 text-muted-foreground leading-relaxed text-center text-sm italic" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>{renderMarkdownText(c.body)}</div>}
         </div>
       );
     }
@@ -591,14 +582,15 @@ const LearnerView = () => {
         <div className="flex-1 flex flex-col justify-center p-10">
           {(card as any).imageUrl ? (
             <div className="relative mb-8">
-              <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="w-full rounded-3xl overflow-hidden aspect-square shadow-2xl border border-white/10">
+              <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="w-full rounded-3xl overflow-hidden aspect-square shadow-2xl border" style={{ borderColor: "var(--border)" }}>
                 <img src={(card as any).imageUrl} alt={card.title} className="w-full h-full object-cover" />
               </motion.div>
               <div className="absolute -inset-4 bg-primary/20 blur-3xl -z-10 rounded-full opacity-30" />
             </div>
           ) : card.emoji ? (
             <motion.div initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }}
-              className="w-24 h-24 rounded-3xl bg-white/5 border border-white/10 flex items-center justify-center text-5xl mb-8 mx-auto shadow-xl">
+              className="w-24 h-24 rounded-3xl flex items-center justify-center text-5xl mb-8 mx-auto shadow-xl"
+              style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
               {card.emoji}
             </motion.div>
           ) : null}
@@ -624,10 +616,12 @@ const LearnerView = () => {
                   className={`w-full text-left px-5 py-4 rounded-2xl border transition-all text-sm font-bold flex items-center gap-4 ${showResult
                     ? opt.isCorrect ? "border-primary bg-primary/10 text-primary shadow-[0_0_20px_rgba(var(--primary-glow),0.1)]"
                       : isSelected ? "border-red-500/40 bg-red-500/10 text-red-400"
-                      : "border-white/[0.04] text-muted-foreground opacity-50"
-                    : "border-white/10 bg-white/[0.03] text-white/90 hover:border-primary/40 hover:bg-primary/5 shadow-sm"}`}
+                      : "opacity-50"
+                    : "hover:border-primary/40 hover:bg-primary/5 shadow-sm"}`}
+                  style={!showResult ? { borderColor: "var(--border)", background: "var(--muted)" } : {}}
                 >
-                  <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs border ${showResult && opt.isCorrect ? "bg-primary text-black border-transparent" : "bg-white/5 border-white/10 text-muted-foreground"}`}>
+                  <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs border ${showResult && opt.isCorrect ? "bg-primary text-primary-foreground border-transparent" : ""}`}
+                    style={!(showResult && opt.isCorrect) ? { background: "var(--muted)", borderColor: "var(--border)", color: "var(--fg-muted)" } : {}}>
                     {String.fromCharCode(65 + i)}
                   </span>
                   {renderMarkdownText(opt.text)}
@@ -664,11 +658,13 @@ const LearnerView = () => {
                 <motion.button key={i} whileTap={!hasVoted ? { scale: 0.98 } : {}}
                   onClick={() => !hasVoted && !isSubmitting && handlePollVote(card, i)} disabled={isSubmitting}
                   className={`relative w-full text-left px-5 py-4 rounded-2xl border overflow-hidden transition-all text-sm font-bold ${hasVoted
-                    ? isVotedOption ? "border-primary bg-primary/5" : "border-white/[0.04] opacity-50"
-                    : "border-white/10 bg-white/[0.03] text-white/90 hover:border-primary/40 hover:bg-primary/5 cursor-pointer shadow-sm"}`}
+                    ? isVotedOption ? "border-primary bg-primary/5" : "opacity-50"
+                    : "hover:border-primary/40 hover:bg-primary/5 cursor-pointer shadow-sm"}`}
+                  style={!hasVoted ? { borderColor: "var(--border)", background: "var(--muted)" } : {}}
                 >
                   {hasVoted && (
-                    <motion.div className={`absolute inset-0 ${isVotedOption ? "bg-primary/10" : "bg-white/[0.02]"}`}
+                    <motion.div className={`absolute inset-0 ${isVotedOption ? "bg-primary/10" : ""}`}
+                      style={!isVotedOption ? { background: "var(--muted)" } : {}}
                       initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.8, ease: "easeOut" }} />
                   )}
                   <div className="relative flex items-center justify-between gap-4">
@@ -688,7 +684,6 @@ const LearnerView = () => {
     return null;
   };
 
-  // ── Loading ───────────────────────────────────────────────
   if (!course) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -697,13 +692,11 @@ const LearnerView = () => {
     );
   }
 
-  // ── Phase: email ──────────────────────────────────────────
   if (phase === "email") return <EmailGate course={course} onEnter={handleEmailEnter} />;
 
-  // ── Phase: pre-assessment ─────────────────────────────────
   if (phase === "pre-assessment") {
     return (
-      <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
+      <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
         <div className="flex items-center justify-between px-5 pt-4 pb-2 z-10 shrink-0">
           <span className="font-heading font-bold text-sm text-muted-foreground">tapsy</span>
           <div className="flex items-center gap-2 text-xs px-3 py-1 rounded-full bg-primary/10 text-primary border border-primary/20">
@@ -713,7 +706,7 @@ const LearnerView = () => {
         </div>
         <div className="flex-1 flex flex-col justify-center overflow-y-auto">
           <div className="glass-card mx-4 flex flex-col"
-  style={{ maxWidth: "420px", margin: "0 auto", width: "calc(100% - 32px)", maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}>
+            style={{ maxWidth: "420px", margin: "0 auto", width: "calc(100% - 32px)", maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}>
             <Assessment
               courseTitle={course.title}
               courseTopic={course.topic || course.title}
@@ -727,10 +720,9 @@ const LearnerView = () => {
     );
   }
 
-  // ── Phase: post-assessment ────────────────────────────────
   if (phase === "post-assessment") {
     return (
-      <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
+      <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
         <div className="flex items-center justify-between px-5 pt-4 pb-2 z-10 shrink-0">
           <span className="font-heading font-bold text-sm text-muted-foreground">tapsy</span>
           <div className="flex items-center gap-2 text-xs px-3 py-1 rounded-full bg-secondary/10 text-secondary border border-secondary/20">
@@ -740,7 +732,7 @@ const LearnerView = () => {
         </div>
         <div className="flex-1 flex flex-col justify-center overflow-y-auto">
           <div className="glass-card mx-4 flex flex-col"
-  style={{ maxWidth: "420px", margin: "0 auto", width: "calc(100% - 32px)", maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}>
+            style={{ maxWidth: "420px", margin: "0 auto", width: "calc(100% - 32px)", maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}>
             <Assessment
               courseTitle={course.title}
               courseTopic={course.topic || course.title}
@@ -756,10 +748,9 @@ const LearnerView = () => {
     );
   }
 
-  // ── Phase: report ─────────────────────────────────────────
   if (phase === "report") {
     return (
-      <div className="fixed inset-0 flex flex-col bg-background overflow-y-auto">
+      <div className="fixed inset-0 flex flex-col overflow-y-auto" style={{ background: "var(--bg)" }}>
         <div className="fixed inset-0 pointer-events-none z-50">
           {Array.from({ length: 40 }).map((_, i) => (
             <motion.div key={i} className="absolute w-2 h-2 rounded-full"
@@ -772,7 +763,7 @@ const LearnerView = () => {
         </div>
         <div className="flex items-center justify-between px-5 pt-4 pb-2 z-10 shrink-0">
           <span className="font-heading font-bold text-sm text-muted-foreground">tapsy</span>
-          <div className="text-xs text-muted-foreground bg-white/[0.06] px-2.5 py-1 rounded-full">{learnerEmail}</div>
+          <div className="text-xs text-muted-foreground px-2.5 py-1 rounded-full" style={{ background: "var(--muted)" }}>{learnerEmail}</div>
         </div>
         <div className="flex-1 flex items-center justify-center p-4">
           <div className="glass-card overflow-y-auto" style={{ maxWidth: "420px", width: "100%", maxHeight: "calc(100vh - 80px)" }}>
@@ -788,12 +779,12 @@ const LearnerView = () => {
     );
   }
 
-  // ── Phase: learning (naye wali full UI bilkul same) ───────
   const isLast = current >= adaptiveCards.length - 1;
 
   return (
     <div
-      className="fixed inset-0 flex flex-col overflow-hidden text-white"
+      className="fixed inset-0 flex flex-col overflow-hidden"
+      style={{ background: "var(--bg)", color: "var(--fg)" }}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
@@ -815,10 +806,9 @@ const LearnerView = () => {
         </div>
       )}
 
-      {/* Top bar */}
       <header className="flex items-center justify-between px-6 pt-safe pt-6 pb-4 z-40 shrink-0">
         <div className="flex items-center gap-3">
-          <button onClick={() => setShowNav(true)} className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center hover:bg-white/[0.08] transition-all">
+          <button onClick={() => setShowNav(true)} className="w-10 h-10 rounded-xl flex items-center justify-center hover:opacity-80 transition-all" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
             <Menu className="w-5 h-5" />
           </button>
           <div>
@@ -835,40 +825,43 @@ const LearnerView = () => {
               Pre: <span className="text-primary font-medium">{preScore}%</span>
             </span>
           )}
-          <div className="flex items-center bg-white/[0.04] border border-white/[0.08] rounded-xl p-1">
+          <div className="flex items-center rounded-xl p-1" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
             <button onClick={() => setViewMode("vertical")} title="Vertical Flow"
-              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${viewMode === "vertical" ? "bg-primary text-primary-foreground shadow-lg" : "text-muted-foreground hover:text-white"}`}>
+              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${viewMode === "vertical" ? "bg-primary text-primary-foreground shadow-lg" : "text-muted-foreground hover:text-foreground"}`}>
               <Rows3 className="w-4 h-4" />
             </button>
             <button onClick={() => setViewMode("horizontal")} title="Horizontal Deck"
-              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${viewMode === "horizontal" ? "bg-primary text-primary-foreground shadow-lg" : "text-muted-foreground hover:text-white"}`}>
+              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${viewMode === "horizontal" ? "bg-primary text-primary-foreground shadow-lg" : "text-muted-foreground hover:text-foreground"}`}>
               <GalleryHorizontal className="w-4 h-4" />
             </button>
           </div>
         </div>
       </header>
 
-      {/* Nav Drawer */}
       <AnimatePresence>
         {showNav && (
           <>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              onClick={() => setShowNav(false)} className="fixed inset-0 bg-black/80 backdrop-blur-md z-[60]" />
+              onClick={() => setShowNav(false)} className="fixed inset-0 backdrop-blur-md z-[60]" style={{ background: "rgba(0,0,0,0.6)" }} />
             <motion.aside
               initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed inset-y-0 left-0 w-full max-w-[320px] bg-[#0a0a0a] border-r border-white/10 z-[70] flex flex-col p-6 shadow-2xl"
+              className="fixed inset-y-0 left-0 w-full max-w-[320px] z-[70] flex flex-col p-6 shadow-2xl"
+              style={{ background: "var(--header-bg)", borderRight: "1px solid var(--border)" }}
             >
               <div className="flex items-center justify-between mb-8">
                 <div>
                   <h2 className="font-heading font-bold text-xl">Deck Explorer</h2>
                   <p className="text-xs text-muted-foreground mt-1">Navigate through cards</p>
                 </div>
-                <button onClick={() => setShowNav(false)} className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center"><X className="w-5 h-5" /></button>
+                <button onClick={() => setShowNav(false)} className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "var(--muted)" }}>
+                  <X className="w-5 h-5" />
+                </button>
               </div>
               <div className="flex items-center gap-2 mb-6">
                 <button onClick={() => setFilterStarred(!filterStarred)}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border text-xs font-bold transition-all ${filterStarred ? "bg-yellow-400/10 border-yellow-400/30 text-yellow-400" : "bg-white/5 border-white/10 text-muted-foreground"}`}>
+                  className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border text-xs font-bold transition-all ${filterStarred ? "bg-yellow-400/10 border-yellow-400/30 text-yellow-400" : "text-muted-foreground"}`}
+                  style={!filterStarred ? { background: "var(--muted)", borderColor: "var(--border)" } : {}}>
                   <Star className={`w-3.5 h-3.5 ${filterStarred ? "fill-yellow-400" : ""}`} />
                   {filterStarred ? "Showing Starred" : "Filter Starred"}
                 </button>
@@ -880,16 +873,18 @@ const LearnerView = () => {
                   const isCurrent = current === i;
                   return (
                     <button key={card.id} onClick={() => { setCurrent(i); setShowNav(false); markCardReached(i); }}
-                      className={`w-full flex items-center gap-4 p-3 rounded-2xl border transition-all text-left group ${isCurrent ? "bg-primary/10 border-primary/30 ring-1 ring-primary/20" : "bg-white/[0.03] border-white/5 hover:border-white/10"}`}>
-                      <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold border transition-colors ${isCurrent ? "bg-primary text-primary-foreground border-primary/20" : "bg-white/5 border-white/10 text-muted-foreground group-hover:text-white"}`}>
+                      className={`w-full flex items-center gap-4 p-3 rounded-2xl border transition-all text-left group ${isCurrent ? "bg-primary/10 border-primary/30 ring-1 ring-primary/20" : "hover:opacity-80"}`}
+                      style={!isCurrent ? { background: "var(--muted)", borderColor: "var(--border)" } : {}}>
+                      <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold border transition-colors ${isCurrent ? "bg-primary text-primary-foreground border-primary/20" : "text-muted-foreground"}`}
+                        style={!isCurrent ? { background: "var(--bg-card)", borderColor: "var(--border)" } : {}}>
                         {i + 1}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className={`text-sm font-bold truncate ${isCurrent ? "text-primary" : "text-white/80"}`}>
+                        <p className={`text-sm font-bold truncate ${isCurrent ? "text-primary" : ""}`}>
                           {card.type === "quiz" || card.type === "poll" ? card.question : card.title}
                         </p>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className="text-[10px] uppercase tracking-wider text-muted-foreground/60 font-bold">{card.type}</span>
+                          <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">{card.type}</span>
                           {isStarred && <Star className="w-2.5 h-2.5 fill-yellow-400 text-yellow-400" />}
                         </div>
                       </div>
@@ -898,9 +893,9 @@ const LearnerView = () => {
                   );
                 })}
               </div>
-              <div className="pt-6 mt-6 border-t border-white/5">
+              <div className="pt-6 mt-6" style={{ borderTop: "1px solid var(--border)" }}>
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                  <div className="w-full bg-white/5 h-1.5 rounded-full overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "var(--muted)" }}>
                     <div className="h-full bg-primary" style={{ width: `${(Math.min(current + 1, adaptiveCards.length) / adaptiveCards.length) * 100}%` }} />
                   </div>
                   <span className="shrink-0 font-bold font-mono">{Math.round((Math.min(current + 1, adaptiveCards.length) / adaptiveCards.length) * 100)}%</span>
@@ -911,7 +906,6 @@ const LearnerView = () => {
         )}
       </AnimatePresence>
 
-      {/* Card area */}
       <div className="flex-1 relative overflow-hidden flex flex-col items-center justify-center">
         <AnimatePresence mode="wait">
           {viewMode === "vertical" ? (
@@ -920,17 +914,18 @@ const LearnerView = () => {
               transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
               className="absolute inset-0 flex flex-col items-center justify-center p-4"
             >
-              <div className="glass-card relative w-full overflow-hidden flex flex-col shadow-2xl rounded-[32px] border-white/20"
+              <div className="glass-card relative w-full overflow-hidden flex flex-col shadow-2xl rounded-[32px]"
                 style={{ maxWidth: "420px", aspectRatio: "9/16", maxHeight: "calc(100vh - 180px)", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
-                <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center bg-black/20 backdrop-blur-md rounded-2xl p-2 pl-3 border border-white/10">
+                <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
+                  style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
                   <div className="flex items-center gap-2">
                     <Star onClick={(e) => toggleStar(e, adaptiveCards[current].id)}
-                      className={`w-4 h-4 cursor-pointer transition-all ${starred.has(adaptiveCards[current].id) ? "fill-yellow-400 text-yellow-400 scale-110" : "text-white/20 hover:text-white/40"}`} />
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-white/40">Card {current + 1}</span>
+                      className={`w-4 h-4 cursor-pointer transition-all ${starred.has(adaptiveCards[current].id) ? "fill-yellow-400 text-yellow-400 scale-110" : "text-muted-foreground hover:text-foreground"}`} />
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Card {current + 1}</span>
                   </div>
                   <div className="flex gap-1">
                     {Array.from({ length: Math.min(adaptiveCards.length, 5) }).map((_, i) => (
-                      <div key={i} className={`w-1 h-1 rounded-full ${i === (current % 5) ? "bg-primary" : "bg-white/20"}`} />
+                      <div key={i} className={`w-1 h-1 rounded-full ${i === (current % 5) ? "bg-primary" : ""}`} style={i !== (current % 5) ? { background: "var(--border-strong)" } : {}} />
                     ))}
                   </div>
                 </div>
@@ -947,17 +942,18 @@ const LearnerView = () => {
               transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
               className="absolute inset-0 flex flex-col items-center justify-center"
             >
-              <div className="glass-card relative w-full overflow-hidden flex flex-col shadow-2xl rounded-[32px] border-white/20"
+              <div className="glass-card relative w-full overflow-hidden flex flex-col shadow-2xl rounded-[32px]"
                 style={{ maxWidth: "420px", aspectRatio: "9/16", maxHeight: "calc(100vh - 180px)", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
-                <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center bg-black/20 backdrop-blur-md rounded-2xl p-2 pl-3 border border-white/10">
+                <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
+                  style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
                   <div className="flex items-center gap-2">
                     <Star onClick={(e) => toggleStar(e, adaptiveCards[current].id)}
-                      className={`w-4 h-4 cursor-pointer transition-all ${starred.has(adaptiveCards[current].id) ? "fill-yellow-400 text-yellow-400 scale-110" : "text-white/20 hover:text-white/40"}`} />
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-white/40">Slide {current + 1}</span>
+                      className={`w-4 h-4 cursor-pointer transition-all ${starred.has(adaptiveCards[current].id) ? "fill-yellow-400 text-yellow-400 scale-110" : "text-muted-foreground hover:text-foreground"}`} />
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Slide {current + 1}</span>
                   </div>
                   <div className="flex gap-1">
                     {Array.from({ length: Math.min(adaptiveCards.length, 5) }).map((_, i) => (
-                      <div key={i} className={`w-1 h-1 rounded-full ${i === (current % 5) ? "bg-primary" : "bg-white/20"}`} />
+                      <div key={i} className={`w-1 h-1 rounded-full ${i === (current % 5) ? "bg-primary" : ""}`} style={i !== (current % 5) ? { background: "var(--border-strong)" } : {}} />
                     ))}
                   </div>
                 </div>
@@ -968,24 +964,24 @@ const LearnerView = () => {
         </AnimatePresence>
       </div>
 
-      {/* Watermark */}
       <div className="fixed bottom-4 right-5 z-40 pointer-events-none">
-        <span className="font-heading font-bold text-lg text-white/20 tracking-widest">tapsy</span>
+        <span className="font-heading font-bold text-lg text-muted-foreground opacity-30 tracking-widest">tapsy</span>
       </div>
 
-      {/* Floating Controls */}
-      <nav className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 flex items-center gap-6 p-2 rounded-[24px] bg-black/40 backdrop-blur-xl border border-white/10 shadow-2xl">
+      <nav className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 flex items-center gap-6 p-2 rounded-[24px] backdrop-blur-xl shadow-2xl"
+        style={{ background: "var(--header-bg)", border: "1px solid var(--border)" }}>
         <button onClick={goPrev} disabled={current === 0}
-          className="w-14 h-14 rounded-2xl flex items-center justify-center text-white/40 hover:text-white hover:bg-white/5 disabled:opacity-0 transition-all active:scale-90">
+          className="w-14 h-14 rounded-2xl flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-0 transition-all active:scale-90 hover:opacity-80">
           {viewMode === "vertical" ? <ChevronUp className="w-7 h-7" /> : <ChevronLeft className="w-7 h-7" />}
         </button>
         <div className="flex items-center gap-1.5 px-2">
           {Array.from({ length: Math.min(adaptiveCards.length, 3) }).map((_, i) => (
-            <div key={i} className={`w-1.5 h-1.5 rounded-full transition-all ${i === (current % 3) ? "bg-primary w-4" : "bg-white/20"}`} />
+            <div key={i} className={`h-1.5 rounded-full transition-all ${i === (current % 3) ? "bg-primary w-4" : "w-1.5"}`}
+              style={i !== (current % 3) ? { background: "var(--border-strong)" } : {}} />
           ))}
         </div>
         <button onClick={goNext}
-          className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg active:scale-90 transition-all ${isLast ? "bg-secondary text-black" : "bg-primary text-black"}`}>
+          className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg active:scale-90 transition-all ${isLast ? "bg-secondary text-primary-foreground" : "bg-primary text-primary-foreground"}`}>
           {viewMode === "vertical" ? <ChevronDown className="w-7 h-7" /> : <ChevronRight className="w-7 h-7" />}
         </button>
       </nav>

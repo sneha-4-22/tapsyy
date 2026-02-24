@@ -544,15 +544,15 @@ const CourseEditor = () => {
           <span className="text-[10px] font-mono text-muted-foreground bg-white/5 px-2 py-0.5 rounded-md">CARD {idx + 1}</span>
         </div>
         <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover/card:opacity-100 transition-all z-20 translate-y-[-4px] group-hover/card:translate-y-0">
-          <button onClick={e => { e.stopPropagation(); setEditingCard(card); }} className="p-2 rounded-xl bg-black/60 backdrop-blur-md hover:bg-primary/20 hover:text-primary transition-all border border-white/10" title="Edit Card">
+          <button onClick={e => { e.stopPropagation(); setEditingCard(card); }} className="p-2 rounded-xl glass-card hover:bg-primary/20 hover:text-primary transition-all" title="Edit Card">
             <Pencil className="w-4 h-4" />
           </button>
-          <button onClick={e => { e.stopPropagation(); handleDeleteCard(card.id); }} className="p-2 rounded-xl bg-black/60 backdrop-blur-md hover:bg-destructive/20 hover:text-destructive transition-all border border-white/10" title="Delete Card">
+          <button onClick={e => { e.stopPropagation(); handleDeleteCard(card.id); }} className="p-2 rounded-xl glass-card hover:bg-destructive/20 hover:text-destructive transition-all" title="Delete Card">
             <Trash2 className="w-4 h-4" />
           </button>
         </div>
         <div className="absolute top-4 left-4 opacity-0 group-hover/card:opacity-100 transition-all z-20 cursor-grab translate-y-[-4px] group-hover/card:translate-y-0">
-          <div className="w-10 h-10 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 flex items-center justify-center text-muted-foreground hover:text-white transition-colors">
+          <div className="w-10 h-10 rounded-xl glass-card flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">
             <GripVertical className="w-5 h-5" />
           </div>
         </div>

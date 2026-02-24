@@ -6,6 +6,7 @@ import {
   FileText, HelpCircle, BarChart3, Mic, Video,
   ChevronLeft, ChevronRight, X, BarChart2,
   Users, TrendingUp, CheckCircle2, Filter, ChevronDown,
+  Brain, Award,
 } from "lucide-react";
 import { Client, Databases, ID, Query } from "appwrite";
 import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards } from "@/services/courseService";
@@ -14,7 +15,7 @@ import { toast } from "@/hooks/use-toast";
 import EditCardModal from "@/components/EditCardModal";
 import LearnerDropdown from "@/components/LearnerDropdown";
 import PodcastCard from "@/components/PodcastCard";
-// delete the old LearnerDropdown function entirely
+
 const client = new Client()
   .setEndpoint(import.meta.env.VITE_APPWRITE_ENDPOINT)
   .setProject(import.meta.env.VITE_APPWRITE_PROJECT_ID);
@@ -22,7 +23,7 @@ const client = new Client()
 const db = new Databases(client);
 const DB_ID = import.meta.env.VITE_APPWRITE_DATABASE_ID;
 
-// ─── Exact DB schema ──────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 interface CardActivity {
   cardIndex: number;
   type: string;
@@ -33,6 +34,7 @@ interface CardActivity {
   pollVote?: number;
 }
 
+// ── pre/post assessment scores added to LearnerSession ──
 interface LearnerSession {
   $id: string;
   courseId: string;
@@ -46,8 +48,9 @@ interface LearnerSession {
   completedAt?: string;
   $createdAt: string;
   $updatedAt: string;
-  // Parsed from JSON string stored in "cardActivity" column
   cardActivity: CardActivity[];
+  preAssessmentScore?: number;
+  postAssessmentScore?: number;
 }
 
 const getKey = (s: LearnerSession): string =>
@@ -80,7 +83,8 @@ const fetchAllSessions = async (courseId: string): Promise<LearnerSession[]> => 
     ]);
     return res.documents.map((doc: any) => ({
       ...doc,
-      // cardActivity is String[] in Appwrite — each element is one card's activity as JSON
+      preAssessmentScore: doc.preAssessmentScore ?? undefined,
+      postAssessmentScore: doc.postAssessmentScore ?? undefined,
       cardActivity: (() => {
         try {
           if (!doc.cardActivity || !Array.isArray(doc.cardActivity)) return [];
@@ -97,25 +101,19 @@ const fetchAllSessions = async (courseId: string): Promise<LearnerSession[]> => 
 };
 
 // ═══════════════════════════════════════════════════════════
-// LEARNER DROPDOWN — native select, guaranteed to work
-// ═════════════════════════════════════════════════════
-
-// ═══════════════════════════════════════════════════════════
-// PER-CARD INLINE ANALYTICS PANEL — NOW WITH REAL ACTIVITY
+// PER-CARD INLINE ANALYTICS PANEL
 // ═══════════════════════════════════════════════════════════
 const CardAnalyticsPanel = ({
   card, cardIdx, sessions, selectedFilter,
 }: {
   card: CourseCard; cardIdx: number; sessions: LearnerSession[]; selectedFilter: string;
 }) => {
-
   const getActivity = (session: LearnerSession) => {
     const byId = session.cardActivity.find((a: any) => a.cardId === card.id);
     if (byId) return byId;
     return session.cardActivity[cardIdx] ?? null;
   };
 
-  // ── Reach stats ───────────────────────────────────────────
   let totalPool: number;
   let reachedCount: number;
   let filteredSessions: LearnerSession[];
@@ -123,7 +121,6 @@ const CardAnalyticsPanel = ({
   if (selectedFilter === "all") {
     const allKeys = new Set(sessions.map(getKey));
     totalPool = allKeys.size;
-    // Use cardActivity if available, fall back to currentCard
     const reachedSessions = sessions.filter(s => {
       if (s.cardActivity.length > 0) return getActivity(s)?.reached;
       return (s.currentCard ?? 0) >= cardIdx;
@@ -147,20 +144,16 @@ const CardAnalyticsPanel = ({
   const pctColor = pct >= 80 ? "text-emerald-400" : pct >= 50 ? "text-amber-400" : "text-red-400";
   const barGradient = pct >= 80 ? "from-emerald-600 to-emerald-400" : pct >= 50 ? "from-amber-600 to-amber-400" : "from-red-600 to-red-400";
 
-  // ── Quiz answer distribution from real cardActivity ───────
   const quizStats = card.type === "quiz" ? (() => {
     const answered = filteredSessions.filter(s => getActivity(s)?.quizAnswer != null);
     const correct = answered.filter(s => getActivity(s)?.quizCorrect);
     const dist = card.options.map((opt, i) => ({
-      text: opt.text,
-      isCorrect: opt.isCorrect,
+      text: opt.text, isCorrect: opt.isCorrect,
       count: answered.filter(s => getActivity(s)?.quizAnswer === i).length,
     }));
-    const total = answered.length || 1;
-    return { answered: answered.length, correct: correct.length, dist, total };
+    return { answered: answered.length, correct: correct.length, dist, total: answered.length || 1 };
   })() : null;
 
-  // ── Poll vote distribution from real cardActivity ─────────
   const pollStats = card.type === "poll" ? (() => {
     const voted = filteredSessions.filter(s => getActivity(s)?.pollVote != null);
     const dist = card.options.map((opt, i) => ({
@@ -170,13 +163,19 @@ const CardAnalyticsPanel = ({
     return { voted: voted.length, dist };
   })() : null;
 
-  // ── Avg time spent from real cardActivity ─────────────────
   const avgTime = (() => {
-    const withTime = filteredSessions.filter(s => getActivity(s)?.reached && getActivity(s)?.timeSpent > 0);
-    if (withTime.length === 0) return null;
-    const avg = Math.round(withTime.reduce((sum, s) => sum + (getActivity(s)?.timeSpent || 0), 0) / withTime.length);
-    return fmtSec(avg);
-  })();
+  if (selectedFilter !== "all") {
+    // Individual: exact time dikhao
+    const act = getActivity(filteredSessions[0]);
+    if (!act?.reached || !act?.timeSpent) return null;
+    return fmtSec(act.timeSpent);
+  }
+  // All learners: average
+  const withTime = filteredSessions.filter(s => getActivity(s)?.reached && getActivity(s)?.timeSpent > 0);
+  if (withTime.length === 0) return null;
+  const avg = Math.round(withTime.reduce((sum, s) => sum + (getActivity(s)?.timeSpent || 0), 0) / withTime.length);
+  return fmtSec(avg);
+})();
 
   return (
     <motion.div
@@ -189,7 +188,6 @@ const CardAnalyticsPanel = ({
       <div className="flex justify-center">
         <div className="w-px h-2 bg-white/[0.12]" />
       </div>
-
       <div className="glass-card p-5 shadow-2xl">
         <div className="flex items-center gap-2 mb-4">
           <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center">
@@ -206,16 +204,13 @@ const CardAnalyticsPanel = ({
               <span className="text-[10px] text-muted-foreground">reach</span>
             </div>
             <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden mt-2">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${pct}%` }}
-                className={`h-full bg-gradient-to-r ${barGradient}`}
-              />
+              <motion.div initial={{ width: 0 }} animate={{ width: `${pct}%` }} className={`h-full bg-gradient-to-r ${barGradient}`} />
             </div>
           </div>
-
           <div className="glass-card bg-white/5 border-white/5 p-3 rounded-xl">
-            <span className="text-[10px] text-muted-foreground uppercase block mb-1">Avg Time</span>
+            <span className="text-[10px] text-muted-foreground uppercase block mb-1">
+              {selectedFilter !== "all" ? "Time Spent" : "Avg Time"}
+            </span>
             <div className="flex items-baseline gap-1">
               <span className="text-xl font-bold font-heading text-blue-400">{avgTime || "—"}</span>
             </div>
@@ -223,7 +218,6 @@ const CardAnalyticsPanel = ({
           </div>
         </div>
 
-        {/* Quiz answer breakdown */}
         {quizStats && quizStats.answered > 0 && (
           <div className="space-y-3 mb-6">
             <div className="flex items-center justify-between">
@@ -240,12 +234,9 @@ const CardAnalyticsPanel = ({
                     <div className={`absolute inset-y-0 left-0 ${opt.isCorrect ? "bg-emerald-500/10" : "bg-white/5"}`} style={{ width: `${p}%` }} />
                     <div className="relative flex items-center justify-between px-3 py-2 text-xs">
                       <span className="text-white/70 truncate flex-1 pr-4">
-                        <span className="font-bold text-[10px] opacity-40 mr-2">{String.fromCharCode(65 + oi)}</span>
-                        {opt.text}
+                        <span className="font-bold text-[10px] opacity-40 mr-2">{String.fromCharCode(65 + oi)}</span>{opt.text}
                       </span>
-                      <span className={`font-mono font-bold ${opt.isCorrect ? "text-emerald-400" : p > 0 ? "text-white" : "text-white/20"}`}>
-                        {p}%
-                      </span>
+                      <span className={`font-mono font-bold ${opt.isCorrect ? "text-emerald-400" : p > 0 ? "text-white" : "text-white/20"}`}>{p}%</span>
                     </div>
                   </div>
                 );
@@ -254,7 +245,6 @@ const CardAnalyticsPanel = ({
           </div>
         )}
 
-        {/* Poll vote breakdown */}
         {pollStats && pollStats.voted > 0 && (
           <div className="space-y-3 mb-6">
             <div className="flex items-center justify-between">
@@ -280,7 +270,6 @@ const CardAnalyticsPanel = ({
           </div>
         )}
 
-        {/* If selected a specific learner — show their exact action */}
         {selectedFilter !== "all" && getActivity(filteredSessions[0])?.reached && (
           <div className="bg-primary/5 border border-primary/10 rounded-xl p-3 mb-4">
             <div className="flex items-center gap-2 mb-1">
@@ -305,7 +294,6 @@ const CardAnalyticsPanel = ({
           </div>
         )}
 
-        {/* Footer */}
         <div className="flex items-center justify-between pt-4 border-t border-white/5">
           <div className="flex items-center gap-2">
             <div className="flex -space-x-2">
@@ -320,9 +308,7 @@ const CardAnalyticsPanel = ({
           {selectedFilter !== "all" && (
             <div className="flex items-center gap-1.5 bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20 max-w-[120px]">
               <div className="w-1 h-1 rounded-full bg-primary" />
-              <span className="text-[10px] text-primary font-bold truncate">
-                {selectedFilter}
-              </span>
+              <span className="text-[10px] text-primary font-bold truncate">{selectedFilter}</span>
             </div>
           )}
         </div>
@@ -332,7 +318,7 @@ const CardAnalyticsPanel = ({
 };
 
 // ═══════════════════════════════════════════════════════════
-// ANALYTICS SUMMARY BAR
+// ANALYTICS SUMMARY BAR — pre/post scores added for individual view
 // ═══════════════════════════════════════════════════════════
 const AnalyticsSummaryBar = ({
   sessions, selectedFilter, onFilterChange, emailOptions,
@@ -345,32 +331,70 @@ const AnalyticsSummaryBar = ({
   const completedCount = completedKeys.size;
   const completionRate = totalLearners > 0 ? Math.round((completedCount / totalLearners) * 100) : 0;
 
+  const isIndividual = selectedFilter !== "all";
+  const learnerSession = isIndividual
+    ? sessions.find(s => s.learnerEmail === selectedFilter)
+    : null;
+
   return (
-    <div className="mx-auto my-3 max-w-[600px] flex items-center gap-4 px-5 py-2 rounded-2xl border border-white/10 bg-white/5 backdrop-blur-md shadow-2xl">
-      <div className="flex items-center gap-3 flex-1">
+    <div className="mx-auto my-3 max-w-[600px] flex items-center gap-4 px-5 py-2 rounded-2xl border border-white/10 bg-white/5 backdrop-blur-md shadow-2xl flex-wrap">
+      <div className="flex items-center gap-3 flex-1 flex-wrap">
         <div className="flex items-center gap-1.5">
           <Users className="w-4 h-4 text-primary" />
           <span className="text-sm font-bold text-white">{totalLearners}</span>
+          <span className="text-xs text-muted-foreground">learners</span>
         </div>
         <div className="w-px h-4 bg-white/10" />
         <div className="flex items-center gap-1.5">
           <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           <span className="text-sm font-bold text-emerald-400">{completionRate}%</span>
+          <span className="text-xs text-muted-foreground">completion</span>
         </div>
         <div className="w-px h-4 bg-white/10" />
         <div className="flex items-center gap-1.5">
           <TrendingUp className="w-4 h-4 text-secondary" />
           <span className="text-sm font-bold text-secondary">{completedCount}</span>
+          <span className="text-xs text-muted-foreground">finished</span>
         </div>
+
+        {/* ── Individual learner pre/post scores ── */}
+        {isIndividual && learnerSession && (
+          <>
+            {learnerSession.preAssessmentScore !== undefined && (
+              <>
+                <div className="w-px h-4 bg-white/10" />
+                <div className="flex items-center gap-1.5">
+                  <Brain className="w-4 h-4 text-amber-400" />
+                  <span className="text-xs text-muted-foreground">Pre:</span>
+                  <span className="text-sm font-bold text-amber-400">{learnerSession.preAssessmentScore}%</span>
+                </div>
+              </>
+            )}
+            {learnerSession.postAssessmentScore !== undefined && (
+              <>
+                <div className="w-px h-4 bg-white/10" />
+                <div className="flex items-center gap-1.5">
+                  <Award className="w-4 h-4 text-emerald-400" />
+                  <span className="text-xs text-muted-foreground">Post:</span>
+                  <span className="text-sm font-bold text-emerald-400">{learnerSession.postAssessmentScore}%</span>
+                  {learnerSession.preAssessmentScore !== undefined && (() => {
+                    const diff = learnerSession.postAssessmentScore! - learnerSession.preAssessmentScore!;
+                    return (
+                      <span className={`text-xs font-bold ${diff >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                        {diff >= 0 ? `▲${diff}%` : `▼${Math.abs(diff)}%`}
+                      </span>
+                    );
+                  })()}
+                </div>
+              </>
+            )}
+          </>
+        )}
       </div>
+
       <div className="flex items-center gap-3 border-l border-white/10 pl-3">
         <Filter className="w-3.5 h-3.5 text-muted-foreground" />
-        <LearnerDropdown
-          value={selectedFilter}
-          onChange={onFilterChange}
-          emailOptions={emailOptions}
-          totalLearners={totalLearners}
-        />
+        <LearnerDropdown value={selectedFilter} onChange={onFilterChange} emailOptions={emailOptions} totalLearners={totalLearners} />
       </div>
     </div>
   );
@@ -437,20 +461,13 @@ const CourseEditor = () => {
   useEffect(() => {
     if (!analyticsOpen || !id) return;
     setSessionsLoading(true);
-    fetchAllSessions(id).then(s => {
-      setSessions(s);
-      setSessionsLoading(false);
-    });
+    fetchAllSessions(id).then(s => { setSessions(s); setSessionsLoading(false); });
   }, [analyticsOpen, id]);
 
-  const emailOptions = Array.from(
-    new Set(sessions.map(s => s.learnerEmail).filter(isEmail))
-  ).sort();
+  const emailOptions = Array.from(new Set(sessions.map(s => s.learnerEmail).filter(isEmail))).sort();
 
   useEffect(() => {
-    if (selectedFilter !== "all" && !emailOptions.includes(selectedFilter)) {
-      setSelectedFilter("all");
-    }
+    if (selectedFilter !== "all" && !emailOptions.includes(selectedFilter)) setSelectedFilter("all");
   }, [emailOptions]);
 
   const scrollToCard = useCallback((idx: number) => {
@@ -509,56 +526,37 @@ const CourseEditor = () => {
     }
   };
 
-  // ─── Card render ──────────────────────────────────────────
+  // ─── Card render (naye wali styling exactly same) ─────────
   const renderCard = (card: CourseCard, idx: number) => (
     <div className={`flex flex-col items-center shrink-0 transition-all duration-500 ease-out ${activeIdx === idx ? "scale-[1.08] opacity-100 z-20" : "scale-[0.9] opacity-40 hover:opacity-60 z-10"}`} style={{ width: "420px" }}>
       <div
         data-card-index={idx}
         className={`glass-card w-full min-h-[560px] flex flex-col relative group/card transition-all cursor-grab active:cursor-grabbing overflow-hidden ${activeIdx === idx
           ? "ring-4 ring-primary ring-offset-4 border-primary/50 shadow-[0_0_50px_-12px_rgba(var(--primary-glow),1)]"
-          : "hover:border-white/20 border-white/[0.08]"
-          }`}
+          : "hover:border-white/20 border-white/[0.08]"}`}
         onClick={() => { setActiveIdx(idx); scrollToCard(idx); }}
       >
         {activeIdx === idx && (
           <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent animate-pulse z-30" />
         )}
-        {/* Type label */}
         <div className="px-5 pt-5 pb-2 shrink-0 flex items-center justify-between">
-          <span className="text-[10px] uppercase tracking-widest text-primary font-bold bg-primary/10 px-2 py-0.5 rounded-md border border-primary/10">
-            {card.type}
-          </span>
-          <span className="text-[10px] font-mono text-muted-foreground bg-white/5 px-2 py-0.5 rounded-md">
-            CARD {idx + 1}
-          </span>
+          <span className="text-[10px] uppercase tracking-widest text-primary font-bold bg-primary/10 px-2 py-0.5 rounded-md border border-primary/10">{card.type}</span>
+          <span className="text-[10px] font-mono text-muted-foreground bg-white/5 px-2 py-0.5 rounded-md">CARD {idx + 1}</span>
         </div>
-
-        {/* Actions inside card */}
         <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover/card:opacity-100 transition-all z-20 translate-y-[-4px] group-hover/card:translate-y-0">
-          <button
-            onClick={e => { e.stopPropagation(); setEditingCard(card); }}
-            className="p-2 rounded-xl bg-black/60 backdrop-blur-md hover:bg-primary/20 hover:text-primary transition-all border border-white/10"
-            title="Edit Card"
-          >
+          <button onClick={e => { e.stopPropagation(); setEditingCard(card); }} className="p-2 rounded-xl bg-black/60 backdrop-blur-md hover:bg-primary/20 hover:text-primary transition-all border border-white/10" title="Edit Card">
             <Pencil className="w-4 h-4" />
           </button>
-          <button
-            onClick={e => { e.stopPropagation(); handleDeleteCard(card.id); }}
-            className="p-2 rounded-xl bg-black/60 backdrop-blur-md hover:bg-destructive/20 hover:text-destructive transition-all border border-white/10"
-            title="Delete Card"
-          >
+          <button onClick={e => { e.stopPropagation(); handleDeleteCard(card.id); }} className="p-2 rounded-xl bg-black/60 backdrop-blur-md hover:bg-destructive/20 hover:text-destructive transition-all border border-white/10" title="Delete Card">
             <Trash2 className="w-4 h-4" />
           </button>
         </div>
-
-        {/* Drag handle */}
         <div className="absolute top-4 left-4 opacity-0 group-hover/card:opacity-100 transition-all z-20 cursor-grab translate-y-[-4px] group-hover/card:translate-y-0">
           <div className="w-10 h-10 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 flex items-center justify-center text-muted-foreground hover:text-white transition-colors">
             <GripVertical className="w-5 h-5" />
           </div>
         </div>
 
-        {/* Content area */}
         <div className="px-6 pb-6 pt-2 flex-1 overflow-hidden flex flex-col justify-center text-center">
           {card.type === "info" && (
             <div className="flex flex-col items-center">
@@ -567,25 +565,17 @@ const CourseEditor = () => {
                   <img src={(card as any).imageUrl} alt={card.title} className="w-full h-full object-cover" />
                 </div>
               ) : card.emoji ? (
-                <div className="w-20 h-20 rounded-3xl bg-primary/10 flex items-center justify-center text-4xl mb-6 border border-primary/20 shadow-inner">
-                  {card.emoji}
-                </div>
+                <div className="w-20 h-20 rounded-3xl bg-primary/10 flex items-center justify-center text-4xl mb-6 border border-primary/20 shadow-inner">{card.emoji}</div>
               ) : null}
               <h3 className="font-heading font-bold text-2xl mb-3 leading-tight text-white tracking-tight">{card.title}</h3>
               <p className="text-base text-muted-foreground leading-relaxed line-clamp-8 px-2">{card.body}</p>
             </div>
           )}
-
           {card.type === "podcast" && (
             <div className="flex-1 flex items-center justify-center">
-              <PodcastCard
-                topic={(card as any).title ?? "Podcast Discussion"}
-                audioFileId={(card as any).audioFileId ?? null}
-                linkUrl={(card as any).linkUrl ?? (card as any).videoUrl ?? null}
-              />
+              <PodcastCard topic={(card as any).title ?? "Podcast Discussion"} audioFileId={(card as any).audioFileId ?? null} linkUrl={(card as any).linkUrl ?? (card as any).videoUrl ?? null} />
             </div>
           )}
-
           {card.type === "video" && (() => {
             const videoId = (card as any).videoUrl ? getYouTubeId((card as any).videoUrl) : null;
             return (
@@ -594,12 +584,7 @@ const CourseEditor = () => {
                   {(card as any).imageUrl ? (
                     <img src={(card as any).imageUrl} alt={(card as any).title} className="w-full h-full object-cover" />
                   ) : videoId ? (
-                    <iframe
-                      src={`https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1`}
-                      className="w-full h-full"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
+                    <iframe src={`https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1`} className="w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
                       <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center border border-red-500/20">
@@ -613,7 +598,6 @@ const CourseEditor = () => {
               </div>
             );
           })()}
-
           {card.type === "quiz" && (
             <div className="flex flex-col items-center">
               <div className="w-12 h-12 rounded-2xl bg-amber-500/10 flex items-center justify-center mb-6 border border-amber-500/20">
@@ -622,13 +606,7 @@ const CourseEditor = () => {
               <h3 className="font-heading font-bold text-xl mb-6 leading-snug line-clamp-4">{card.question}</h3>
               <div className="space-y-3 w-full">
                 {card.options.map((opt, oi) => (
-                  <div
-                    key={oi}
-                    className={`text-sm px-4 py-3 rounded-2xl border text-left flex justify-between items-center transition-all ${opt.isCorrect
-                      ? "border-primary/40 bg-primary/10 text-primary font-medium"
-                      : "border-white/10 bg-white/5 text-muted-foreground"
-                      }`}
-                  >
+                  <div key={oi} className={`text-sm px-4 py-3 rounded-2xl border text-left flex justify-between items-center transition-all ${opt.isCorrect ? "border-primary/40 bg-primary/10 text-primary font-medium" : "border-white/10 bg-white/5 text-muted-foreground"}`}>
                     <span>{opt.text}</span>
                     {opt.isCorrect && <CheckCircle2 className="w-4 h-4" />}
                   </div>
@@ -636,7 +614,6 @@ const CourseEditor = () => {
               </div>
             </div>
           )}
-
           {card.type === "poll" && (
             <div className="flex flex-col items-center">
               <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center mb-6 border border-primary/20">
@@ -648,10 +625,7 @@ const CourseEditor = () => {
                   const pct = getPollPct(opt.votes || 0, card.options);
                   return (
                     <div key={oi} className="relative rounded-2xl overflow-hidden border border-white/10 h-12">
-                      <div
-                        className="absolute inset-y-0 left-0 bg-primary/10 transition-all duration-1000 ease-out"
-                        style={{ width: `${pct > 0 ? pct : 5}%` }}
-                      />
+                      <div className="absolute inset-y-0 left-0 bg-primary/10 transition-all duration-1000 ease-out" style={{ width: `${pct > 0 ? pct : 5}%` }} />
                       <div className="relative h-full px-4 flex items-center justify-between text-sm">
                         <span className="text-white/80 font-medium truncate pr-4">{opt.text}</span>
                         <span className="text-primary font-bold">{pct > 0 ? `${pct}%` : "0%"}</span>
@@ -668,18 +642,11 @@ const CourseEditor = () => {
       <AnimatePresence>
         {analyticsOpen && !sessionsLoading && (
           <div className="w-full mt-6">
-            <CardAnalyticsPanel
-              key={`panel-${card.id}-${selectedFilter}`}
-              card={card}
-              cardIdx={idx}
-              sessions={sessions}
-              selectedFilter={selectedFilter}
-            />
+            <CardAnalyticsPanel key={`panel-${card.id}-${selectedFilter}`} card={card} cardIdx={idx} sessions={sessions} selectedFilter={selectedFilter} />
           </div>
         )}
         {analyticsOpen && sessionsLoading && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="flex justify-center py-4" style={{ width: "100%" }}>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex justify-center py-4" style={{ width: "100%" }}>
             <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           </motion.div>
         )}
@@ -692,10 +659,7 @@ const CourseEditor = () => {
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-3.5 border-b border-white/[0.06] shrink-0">
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate("/dashboard")}
-            className="w-8 h-8 rounded-xl border border-white/[0.08] flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-white/[0.06] transition-all shrink-0"
-          >
+          <button onClick={() => navigate("/dashboard")} className="w-8 h-8 rounded-xl border border-white/[0.08] flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-white/[0.06] transition-all shrink-0">
             <ChevronLeft className="w-4 h-4" />
           </button>
           <h1 className="font-heading font-bold text-base truncate max-w-xs">{course?.title || "Loading..."}</h1>
@@ -715,7 +679,6 @@ const CourseEditor = () => {
           <button onClick={handlePreview} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm text-muted-foreground hover:text-foreground hover:bg-white/[0.04] transition-colors">
             <Eye className="w-4 h-4" /> Preview
           </button>
-
           <button onClick={() => setShowShareModal(true)} className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-primary text-primary-foreground text-sm font-heading font-bold hover:scale-105 active:scale-95 transition-transform">
             <Share2 className="w-4 h-4" /> Share
           </button>
@@ -760,33 +723,21 @@ const CourseEditor = () => {
           <div ref={scrollRef} className="flex-1 overflow-x-auto overflow-y-auto px-[calc(50vw-210px)] py-20 scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             <Reorder.Group axis="x" values={cards} onReorder={handleReorder} className="flex items-center gap-16 w-max">
               {cards.map((card, idx) => (
-                <Reorder.Item
-                  key={card.id}
-                  value={card}
-                  drag="x"
-                  whileDrag={{ scale: 1.1, zIndex: 999 }}
-                  className="relative group/item shrink-0"
-                >
+                <Reorder.Item key={card.id} value={card} drag="x" whileDrag={{ scale: 1.1, zIndex: 999 }} className="relative group/item shrink-0">
                   <div className="flex items-center">
                     {renderCard(card, idx)}
-
                     <div className="mx-8 opacity-0 group-hover/item:opacity-100 transition-opacity">
-                      <button
-                        onClick={() => { setInsertAtIndex(idx); setShowAddCardModal(true); }}
-                        className="w-10 h-10 rounded-full border border-dashed border-white/20 flex items-center justify-center text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/10 transition-all hover:scale-110 shadow-xl"
-                      >
+                      <button onClick={() => { setInsertAtIndex(idx); setShowAddCardModal(true); }}
+                        className="w-10 h-10 rounded-full border border-dashed border-white/20 flex items-center justify-center text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/10 transition-all hover:scale-110 shadow-xl">
                         <Plus className="w-5 h-5" />
                       </button>
                     </div>
                   </div>
                 </Reorder.Item>
               ))}
-
               <div className="shrink-0 flex items-center pr-96">
-                <button
-                  onClick={() => { setInsertAtIndex(null); setShowAddCardModal(true); }}
-                  className="glass-card flex items-center justify-center border-dashed border-white/[0.1] text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-all group w-[420px] min-h-[560px] scale-[0.9] opacity-40 hover:opacity-100 hover:scale-100"
-                >
+                <button onClick={() => { setInsertAtIndex(null); setShowAddCardModal(true); }}
+                  className="glass-card flex items-center justify-center border-dashed border-white/[0.1] text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-all group w-[420px] min-h-[560px] scale-[0.9] opacity-40 hover:opacity-100 hover:scale-100">
                   <div className="text-center">
                     <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-4 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
                       <Plus className="w-8 h-8" />
@@ -808,14 +759,10 @@ const CourseEditor = () => {
               { icon: HelpCircle, label: "Quiz", type: "quiz", color: "text-amber-400" },
               { icon: BarChart3, label: "Poll", type: "poll", color: "text-primary" },
               { icon: Video, label: "Video", type: "video", color: "text-red-400" },
-              { icon: Mic, label: "Audio", type: "podcast", color: "text-secondary" }
+              { icon: Mic, label: "Audio", type: "podcast", color: "text-secondary" },
             ].map(tool => (
-              <button
-                key={tool.label}
-                title={`Add ${tool.label}`}
-                onClick={() => handleAddCard(tool.type)}
-                className="w-10 h-10 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-white/5 transition-all group relative"
-              >
+              <button key={tool.label} title={`Add ${tool.label}`} onClick={() => handleAddCard(tool.type)}
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-white/5 transition-all group relative">
                 <tool.icon className={`w-5 h-5 group-hover:scale-110 transition-transform ${tool.color}`} />
                 <span className="absolute right-full mr-3 px-2 py-1 rounded bg-black/80 text-[10px] font-bold text-white whitespace-nowrap opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity border border-white/10">
                   ADD {tool.label.toUpperCase()}

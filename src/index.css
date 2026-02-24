@@ -1,0 +1,258 @@
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* ── These are FALLBACKS only ──────────────────────────
+       ThemeProvider sets data-theme on <html>, which makes
+       themes.css variables take over. These HSL values are
+       only used if themes.css somehow hasn't loaded yet.    */
+    --background: 240 7% 4%;
+    --foreground: 0 0% 100%;
+    --card: 240 6% 8%;
+    --card-foreground: 0 0% 100%;
+    --popover: 240 6% 8%;
+    --popover-foreground: 0 0% 100%;
+    --primary: 72 100% 50%;
+    --primary-foreground: 240 7% 4%;
+    --secondary: 263 86% 70%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 240 4% 16%;
+    --muted-foreground: 240 5% 58%;
+    --accent: 263 86% 70%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 100% / 0.08;
+    --input: 0 0% 100% / 0.08;
+    --ring: 72 100% 50%;
+    --radius: 0.75rem;
+    --sidebar-background: 240 6% 6%;
+    --sidebar-foreground: 240 5% 65%;
+    --sidebar-primary: 72 100% 50%;
+    --sidebar-primary-foreground: 240 7% 4%;
+    --sidebar-accent: 240 4% 12%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 0 0% 100% / 0.06;
+    --sidebar-ring: 72 100% 50%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply antialiased;
+    background-color: var(--bg, hsl(240 7% 4%));
+    color: var(--fg, hsl(0 0% 100%));
+    font-family: var(--font-body, 'DM Sans', sans-serif);
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading, 'Syne', sans-serif);
+  }
+}
+
+@layer components {
+  .glass-card {
+    background: var(--glass-bg, rgba(255,255,255,0.04));
+    border: 1px solid var(--glass-border, rgba(255,255,255,0.07));
+    border-radius: var(--radius-lg, 1.5rem);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    color: var(--fg, white);
+  }
+
+  .glass-input {
+    background: var(--input-bg, rgba(255,255,255,0.04));
+    border: 1px solid var(--input-border, rgba(255,255,255,0.08));
+    border-radius: var(--radius-md, 0.75rem);
+    color: var(--fg, white);
+    padding: 12px 16px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    font-family: var(--font-body, 'DM Sans', sans-serif);
+  }
+
+  .glass-input::placeholder {
+    color: var(--fg-subtle, rgba(255,255,255,0.25));
+  }
+
+  .glass-input:focus {
+    border-color: var(--primary, hsl(72 100% 50%));
+    box-shadow: 0 0 0 3px var(--input-focus, rgba(0,255,200,0.20));
+  }
+
+  .lime-glow,
+  .primary-glow {
+    box-shadow:
+      0 0 40px var(--primary-glow, rgba(0,255,200,0.15)),
+      0 0 80px color-mix(in srgb, var(--primary, #00ffc8) 5%, transparent);
+  }
+
+  .card-hover-glow:hover {
+    box-shadow: var(--shadow-glow, 0 8px 32px rgba(0,0,0,0.4));
+  }
+
+  .font-heading {
+    font-family: var(--font-heading, 'Syne', sans-serif) !important;
+  }
+}
+
+/* ── Mesh gradient animation ───────────────────────────────── */
+@keyframes mesh-float {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33%       { transform: translate(30px, -20px) scale(1.05); }
+  66%       { transform: translate(-20px, 15px) scale(0.95); }
+}
+
+.mesh-blob         { animation: mesh-float 20s ease-in-out infinite; }
+.mesh-blob-delayed { animation: mesh-float 25s ease-in-out infinite reverse; }
+
+/* ── Confetti ──────────────────────────────────────────────── */
+@keyframes confetti-fall {
+  0%   { transform: translateY(-100vh) rotate(0deg);   opacity: 1; }
+  100% { transform: translateY(100vh)  rotate(720deg); opacity: 0; }
+}
+
+/* ================================================================
+   THEME OVERRIDES
+   Must be OUTSIDE @layer so they beat Tailwind's specificity.
+   themes.css sets the variables; these selectors apply them.
+   ================================================================ */
+
+/* ── Root + page backgrounds ─────────────────────────────── */
+html,
+body,
+#root {
+  background-color: var(--bg) !important;
+  color: var(--fg) !important;
+  min-height: 100vh;
+}
+
+/* ── Tailwind utility overrides ───────────────────────────── */
+/* bg-background / text-foreground that Tailwind generates from HSL */
+.bg-background  { background-color: var(--bg)     !important; }
+.text-foreground { color: var(--fg)               !important; }
+
+/* muted / subtle */
+.text-muted-foreground { color: var(--fg-muted)   !important; }
+.bg-muted              { background-color: var(--muted) !important; }
+
+/* primary */
+.text-primary    { color: var(--primary)           !important; }
+.bg-primary      { background-color: var(--primary) !important; }
+.text-primary-foreground { color: var(--primary-fg) !important; }
+.border-primary  { border-color: var(--primary)    !important; }
+
+/* secondary */
+.text-secondary  { color: var(--secondary)         !important; }
+
+/* destructive */
+.text-destructive         { color: var(--destructive) !important; }
+.bg-destructive           { background-color: var(--destructive) !important; }
+
+/* primary opacity tints */
+.bg-primary\/5   { background-color: color-mix(in srgb, var(--primary)  5%, transparent) !important; }
+.bg-primary\/10  { background-color: color-mix(in srgb, var(--primary) 10%, transparent) !important; }
+.bg-primary\/15  { background-color: color-mix(in srgb, var(--primary) 15%, transparent) !important; }
+.bg-primary\/20  { background-color: color-mix(in srgb, var(--primary) 20%, transparent) !important; }
+
+.border-primary\/20 { border-color: color-mix(in srgb, var(--primary) 20%, transparent) !important; }
+.border-primary\/30 { border-color: color-mix(in srgb, var(--primary) 30%, transparent) !important; }
+.border-primary\/40 { border-color: color-mix(in srgb, var(--primary) 40%, transparent) !important; }
+
+/* secondary tints */
+.bg-secondary\/10  { background-color: color-mix(in srgb, var(--secondary) 10%, transparent) !important; }
+.bg-secondary\/15  { background-color: color-mix(in srgb, var(--secondary) 15%, transparent) !important; }
+
+/* destructive tints */
+.bg-destructive\/10 { background-color: color-mix(in srgb, var(--destructive) 10%, transparent) !important; }
+.bg-destructive\/20 { background-color: color-mix(in srgb, var(--destructive) 20%, transparent) !important; }
+.border-destructive\/20 { border-color: color-mix(in srgb, var(--destructive) 20%, transparent) !important; }
+
+/* white/opacity → themed neutral */
+.bg-white\/\[0\.04\],
+.bg-white\/\[0\.05\],
+.bg-white\/\[0\.06\],
+.bg-white\/\[0\.07\],
+.bg-white\/\[0\.08\] { background-color: var(--muted) !important; }
+
+/* white borders → themed border */
+.border-white\/\[0\.04\],
+.border-white\/\[0\.05\],
+.border-white\/\[0\.06\],
+.border-white\/\[0\.07\],
+.border-white\/\[0\.08\],
+.border-white\/\[0\.10\],
+.border-white\/\[0\.12\],
+.border-white\/\[0\.14\] { border-color: var(--border) !important; }
+
+/* dark/card overlays */
+.bg-card\/40,
+.bg-card\/60,
+.bg-card\/80  { background-color: color-mix(in srgb, var(--bg-card) 80%, transparent) !important; }
+.bg-black\/20 { background-color: color-mix(in srgb, var(--bg) 60%, transparent) !important; }
+.bg-black\/60,
+.bg-black\/70 { background-color: color-mix(in srgb, var(--bg) 85%, black 15%) !important; }
+
+/* ── Header / sidebar ─────────────────────────────────────── */
+header {
+  background-color: var(--header-bg) !important;
+  border-bottom-color: var(--border) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+aside {
+  background-color: var(--sidebar-bg) !important;
+  border-color: var(--border) !important;
+}
+
+/* ── Paper theme: modal overlay ──────────────────────────── */
+[data-theme="paper"] .bg-black\/60,
+[data-theme="paper"] .bg-black\/70 {
+  background-color: rgba(26,16,8,0.55) !important;
+}
+
+/* ── Borders ──────────────────────────────────────────────── */
+.border-r, .border-l, .border-t, .border-b {
+  border-color: var(--border);
+}
+
+/* ── Table rows ───────────────────────────────────────────── */
+tr              { border-color: var(--border) !important; }
+tr:hover        { background-color: var(--nav-hover) !important; }
+
+/* ── Mobile bottom nav ────────────────────────────────────── */
+nav.fixed {
+  background-color: var(--header-bg) !important;
+  border-top-color: var(--border) !important;
+}
+
+/* ── Select ───────────────────────────────────────────────── */
+select         { background: var(--input-bg) !important; color: var(--fg) !important; }
+select option  { background: var(--bg-card)  !important; color: var(--fg) !important; }
+
+/* ── Scrollbar ────────────────────────────────────────────── */
+::-webkit-scrollbar       { width: 6px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+
+/* ── Smooth transitions (skip animation properties) ─────── */
+*, *::before, *::after {
+  transition-property: background-color, border-color, color;
+  transition-duration: 0.25s;
+  transition-timing-function: ease;
+}
+/* Don't interrupt Framer Motion or keyframe animations */
+[style*="transform"],
+[style*="opacity"],
+[class*="animate-"] {
+  transition: none !important;
+}

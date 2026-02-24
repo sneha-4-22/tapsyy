@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(head:*)",
+      "Bash(cd D:/EverydaySeries/tapsy && node scripts/setup-db.mjs 2>&1)"
+    ]
+  }
+}

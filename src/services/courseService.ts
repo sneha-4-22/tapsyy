@@ -1,0 +1,305 @@
+import { Client, Databases, ID, Query } from "appwrite";
+import type { Course, CourseCard } from "@/types";
+
+const client = new Client()
+  .setEndpoint(import.meta.env.VITE_APPWRITE_ENDPOINT)
+  .setProject(import.meta.env.VITE_APPWRITE_PROJECT_ID);
+
+const db = new Databases(client);
+
+const DB_ID = import.meta.env.VITE_APPWRITE_DATABASE_ID;
+const COURSES_COL = "courses";
+const CARDS_COL = "cards";
+const SESSIONS_COL = "learner_sessions"; // NEW
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const toCourse = (doc: any): Course => ({
+  id: doc.$id,
+  title: doc.title,
+  description: doc.description,
+  topic: doc.topic,
+  audience: doc.audience,
+  cardCount: doc.cardCount,
+  learnerCount: doc.learnerCount,
+  completionRate: doc.completionRate,
+  shareId: doc.shareId,
+  createdAt: doc.$createdAt,
+  status: doc.status,
+  theme: doc.theme,
+});
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const toCard = (doc: any): CourseCard => {
+  const base = { id: doc.$id, courseId: doc.courseId, order: doc.order };
+  const options = doc.options ? JSON.parse(doc.options) : [];
+
+  const imageFields = {
+    ...(doc.imageUrl ? { imageUrl: doc.imageUrl } : {}),
+    ...(doc.imageFileId ? { imageFileId: doc.imageFileId } : {}),
+  };
+
+  if (doc.type === "info")
+    return {
+      ...base,
+      type: "info",
+      title: doc.title,
+      body: doc.body,
+      emoji: doc.emoji,
+      ...imageFields,
+    };
+  if (doc.type === "quiz")
+    return { ...base, type: "quiz", question: doc.question, options, explanation: doc.explanation };
+  if (doc.type === "poll")
+    return { ...base, type: "poll", question: doc.question, options };
+  if (doc.type === "audio")
+    return { ...base, type: "audio", title: doc.title, description: doc.body, audioDuration: doc.audioDuration ?? 0 };
+  if (doc.type === "podcast")
+    return { ...base, type: "podcast", title: doc.title, audioFileId: doc.audioFileId ?? null, linkUrl: doc.videoUrl ?? null } as any;
+  if (doc.type === "video")
+    return {
+      ...base,
+      type: "video",
+      title: doc.title,
+      body: doc.body ?? "",
+      description: doc.body ?? "",
+      videoUrl: doc.videoUrl ?? "",
+      ...imageFields,
+    };
+
+  return { ...base, type: "info", title: doc.title ?? "Untitled", body: doc.body ?? "", emoji: "", ...imageFields };
+};
+
+export const getCourses = async (userId: string): Promise<Course[]> => {
+  const res = await db.listDocuments(DB_ID, COURSES_COL, [
+    Query.equal("userId", userId),
+    Query.orderDesc("$createdAt"),
+  ]);
+  return res.documents.map(toCourse);
+};
+
+export const getCourse = async (courseId: string): Promise<Course | undefined> => {
+  try {
+    const doc = await db.getDocument(DB_ID, COURSES_COL, courseId);
+    return toCourse(doc);
+  } catch { return undefined; }
+};
+
+export const getCourseByShareId = async (shareId: string): Promise<Course | undefined> => {
+  const res = await db.listDocuments(DB_ID, COURSES_COL, [Query.equal("shareId", shareId)]);
+  return res.documents.length > 0 ? toCourse(res.documents[0]) : undefined;
+};
+
+export const getCourseCards = async (courseId: string): Promise<CourseCard[]> => {
+  const res = await db.listDocuments(DB_ID, CARDS_COL, [
+    Query.equal("courseId", courseId),
+    Query.orderAsc("order"),
+  ]);
+  return res.documents.map(toCard);
+};
+
+export const createCourse = async (data: Partial<Course> & { userId: string }): Promise<Course> => {
+  const shareId = `${(data.title ?? "course").toLowerCase().replace(/\s+/g, "-").slice(0, 20)}-${ID.unique().slice(0, 6)}`;
+  const doc = await db.createDocument(DB_ID, COURSES_COL, ID.unique(), {
+    userId: data.userId,
+    title: data.title ?? "Untitled Course",
+    description: data.description ?? "",
+    topic: data.topic ?? "",
+    audience: data.audience ?? "",
+    cardCount: 0,
+    learnerCount: 0,
+    completionRate: 0,
+    shareId,
+    status: "draft",
+    theme: data.theme ?? "dark",
+  });
+  return toCourse(doc);
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const saveCards = async (
+  courseId: string,
+  cards: Omit<CourseCard, "id" | "courseId">[]
+): Promise<void> => {
+  await Promise.all(
+    cards.map((card, idx) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const payload: any = { courseId, type: card.type, order: idx + 1 };
+
+      if ("title" in card) payload.title = card.title;
+      if ("body" in card) payload.body = card.body;
+      if ("emoji" in card) payload.emoji = card.emoji;
+      if ("question" in card) payload.question = card.question;
+      if ("options" in card) payload.options = JSON.stringify(card.options);
+      if ("explanation" in card) payload.explanation = card.explanation;
+      if ("audioDuration" in card) payload.audioDuration = card.audioDuration;
+      if ("description" in card) payload.body = card.description;
+      if ("videoUrl" in card) payload.videoUrl = card.videoUrl;
+
+      if ("audioFileId" in card && card.audioFileId) {
+        payload.audioFileId = card.audioFileId;
+      }
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const c = card as any;
+      if (c.imageUrl) payload.imageUrl = c.imageUrl;
+      if (c.imageFileId) payload.imageFileId = c.imageFileId;
+
+      return db.createDocument(DB_ID, CARDS_COL, ID.unique(), payload);
+    })
+  );
+  await db.updateDocument(DB_ID, COURSES_COL, courseId, {
+    cardCount: cards.length,
+    status: "published",
+  });
+};
+
+export const deleteCourse = async (courseId: string): Promise<boolean> => {
+  const cards = await getCourseCards(courseId);
+  await Promise.all(cards.map((card) => db.deleteDocument(DB_ID, CARDS_COL, card.id)));
+  await db.deleteDocument(DB_ID, COURSES_COL, courseId);
+  return true;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const updateCard = async (cardId: string, data: Partial<any>): Promise<void> => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const payload: any = { ...data };
+  if (data.options) payload.options = JSON.stringify(data.options);
+  await db.updateDocument(DB_ID, CARDS_COL, cardId, payload);
+};
+
+export const deleteCard = async (cardId: string): Promise<boolean> => {
+  await db.deleteDocument(DB_ID, CARDS_COL, cardId);
+  return true;
+};
+
+export const reorderCards = async (cards: { id: string; order: number }[]): Promise<void> => {
+  await Promise.all(
+    cards.map(({ id, order }) => db.updateDocument(DB_ID, CARDS_COL, id, { order }))
+  );
+};
+
+// ════════════════════════════════════════════════════════════
+// NEW: ANALYTICS & SESSION TRACKING
+// ════════════════════════════════════════════════════════════
+
+/**
+ * Track or update a learner session
+ */
+export const trackLearnerSession = async (
+  courseId: string,
+  shareId: string,
+  sessionId: string,
+  currentCard: number,
+  completed: boolean
+): Promise<string> => {
+  try {
+    // Try to find existing session
+    const existing = await db.listDocuments(DB_ID, SESSIONS_COL, [
+      Query.equal("sessionId", sessionId),
+      Query.equal("courseId", courseId),
+      Query.limit(1),
+    ]);
+
+    const sessionData = {
+      courseId,
+      shareId,
+      sessionId,
+      currentCard,
+      completed,
+      lastViewedAt: new Date().toISOString(),
+      ...(completed && { completedAt: new Date().toISOString() }),
+    };
+
+    if (existing.documents.length > 0) {
+      // Update existing
+      await db.updateDocument(DB_ID, SESSIONS_COL, existing.documents[0].$id, sessionData);
+      return existing.documents[0].$id;
+    } else {
+      // Create new
+      const doc = await db.createDocument(DB_ID, SESSIONS_COL, ID.unique(), sessionData);
+      return doc.$id;
+    }
+  } catch (error) {
+    console.error("Failed to track session:", error);
+    throw error;
+  }
+};
+
+/**
+ * Get analytics for a specific course
+ */
+export const getCourseAnalytics = async (courseId: string) => {
+  try {
+    // Get all sessions for this course
+    const sessions = await db.listDocuments(DB_ID, SESSIONS_COL, [
+      Query.equal("courseId", courseId),
+      Query.limit(5000), // Adjust based on expected volume
+    ]);
+
+    // Calculate unique learners (unique sessionIds)
+    const uniqueSessions = new Set(sessions.documents.map((s) => s.sessionId));
+    const totalLearners = uniqueSessions.size;
+
+    // Calculate completion rate
+    const completedSessions = sessions.documents.filter((s) => s.completed === true);
+    const completionRate = totalLearners > 0 
+      ? Math.round((completedSessions.length / totalLearners) * 100)
+      : 0;
+
+    return {
+      totalLearners,
+      completedCount: completedSessions.length,
+      completionRate,
+      sessions: sessions.documents,
+    };
+  } catch (error) {
+    console.error("Failed to get analytics:", error);
+    return {
+      totalLearners: 0,
+      completedCount: 0,
+      completionRate: 0,
+      sessions: [],
+    };
+  }
+};
+
+/**
+ * Update course analytics in the database
+ * Call this periodically or after significant events
+ */
+export const updateCourseAnalytics = async (courseId: string): Promise<void> => {
+  try {
+    const analytics = await getCourseAnalytics(courseId);
+    
+    await db.updateDocument(DB_ID, COURSES_COL, courseId, {
+      learnerCount: analytics.totalLearners,
+      completionRate: analytics.completionRate,
+    });
+  } catch (error) {
+    console.error("Failed to update course analytics:", error);
+  }
+};
+
+/**
+ * Get all analytics for all user's courses
+ */
+export const getAllCoursesAnalytics = async (userId: string) => {
+  try {
+    const courses = await getCourses(userId);
+    
+    const analyticsPromises = courses.map(async (course) => {
+      const analytics = await getCourseAnalytics(course.id);
+      return {
+        courseId: course.id,
+        courseTitle: course.title,
+        ...analytics,
+      };
+    });
+
+    return await Promise.all(analyticsPromises);
+  } catch (error) {
+    console.error("Failed to get all courses analytics:", error);
+    return [];
+  }
+};

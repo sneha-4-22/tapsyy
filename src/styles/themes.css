@@ -1,0 +1,460 @@
+/* ================================================================
+   TAPSY — 3 THEME FAMILIES  (v2 — full Tailwind override)
+   Sets data-theme on <html>. Overrides all hardcoded Tailwind
+   color utilities so components don't need touching.
+   ================================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+/* ================================================================
+   FAMILY C — "ELECTRIC GLASS"  (default — your current neon vibe)
+   ================================================================ */
+:root,
+[data-theme="electric"] {
+  --bg:              #0a0a12;
+  --bg-card:         rgba(255,255,255,0.04);
+  --bg-card-hover:   rgba(255,255,255,0.07);
+  --border:          rgba(255,255,255,0.08);
+  --border-strong:   rgba(255,255,255,0.14);
+  --fg:              #f0f0f8;
+  --fg-muted:        rgba(240,240,248,0.45);
+  --fg-subtle:       rgba(240,240,248,0.20);
+  --primary:         #00ffc8;
+  --primary-fg:      #0a0a12;
+  --primary-glow:    rgba(0,255,200,0.18);
+  --secondary:       #a78bfa;
+  --destructive:     #ef4444;
+  --destructive-bg:  rgba(239,68,68,0.12);
+  --glass-bg:        rgba(255,255,255,0.04);
+  --glass-border:    rgba(255,255,255,0.07);
+  --badge-color:     #00ffc8;
+  --badge-bg:        rgba(0,255,200,0.06);
+  --badge-border:    rgba(0,255,200,0.12);
+  --progress-fill:   #00ffc8;
+  --progress-track:  rgba(255,255,255,0.08);
+  --font-heading:    'Outfit', sans-serif;
+  --font-body:       'DM Sans', sans-serif;
+  --font-mono:       'JetBrains Mono', monospace;
+  --radius-sm:       8px;
+  --radius-md:       12px;
+  --radius-lg:       20px;
+  --radius-xl:       28px;
+  --shadow-card:     0 20px 50px rgba(0,0,0,0.5), 0 3px 12px rgba(0,0,0,0.3);
+  --shadow-glow:     0 0 32px rgba(0,255,200,0.12);
+  --input-bg:        rgba(255,255,255,0.05);
+  --input-border:    rgba(255,255,255,0.10);
+  --input-focus:     rgba(0,255,200,0.30);
+  --correct:         #00ffc8;
+  --correct-bg:      rgba(0,255,200,0.12);
+  --wrong:           #ef4444;
+  --wrong-bg:        rgba(239,68,68,0.12);
+  --scrollbar-thumb: rgba(255,255,255,0.12);
+  --sidebar-bg:      rgba(255,255,255,0.02);
+  --header-bg:       rgba(10,10,18,0.85);
+  --nav-hover:       rgba(255,255,255,0.04);
+  --muted:           rgba(255,255,255,0.06);
+}
+
+/* ================================================================
+   FAMILY A — "MIDNIGHT BLOOM"
+   Deep navy · Peach/coral · Playfair Display
+   ================================================================ */
+[data-theme="midnight"] {
+  --bg:              #0d1b2a;
+  --bg-card:         rgba(255,255,255,0.03);
+  --bg-card-hover:   rgba(255,255,255,0.06);
+  --border:          rgba(255,255,255,0.07);
+  --border-strong:   rgba(255,255,255,0.12);
+  --fg:              rgba(255,255,255,0.92);
+  --fg-muted:        rgba(255,255,255,0.45);
+  --fg-subtle:       rgba(255,255,255,0.22);
+  --primary:         #f4a261;
+  --primary-fg:      #0d1b2a;
+  --primary-glow:    rgba(244,162,97,0.20);
+  --secondary:       #e76f51;
+  --destructive:     #e63946;
+  --destructive-bg:  rgba(230,57,70,0.12);
+  --glass-bg:        rgba(255,255,255,0.03);
+  --glass-border:    rgba(255,255,255,0.06);
+  --badge-color:     #f4a261;
+  --badge-bg:        rgba(244,162,97,0.08);
+  --badge-border:    rgba(244,162,97,0.16);
+  --progress-fill:   #f4a261;
+  --progress-track:  rgba(255,255,255,0.10);
+  --font-heading:    'Playfair Display', serif;
+  --font-body:       'DM Sans', sans-serif;
+  --font-mono:       'JetBrains Mono', monospace;
+  --radius-sm:       8px;
+  --radius-md:       10px;
+  --radius-lg:       16px;
+  --radius-xl:       24px;
+  --shadow-card:     0 20px 60px rgba(0,0,0,0.45), 0 4px 16px rgba(0,0,0,0.25);
+  --shadow-glow:     0 0 32px rgba(244,162,97,0.12);
+  --input-bg:        rgba(255,255,255,0.04);
+  --input-border:    rgba(255,255,255,0.08);
+  --input-focus:     rgba(244,162,97,0.30);
+  --correct:         #f4a261;
+  --correct-bg:      rgba(244,162,97,0.12);
+  --wrong:           #e63946;
+  --wrong-bg:        rgba(230,57,70,0.12);
+  --scrollbar-thumb: rgba(244,162,97,0.20);
+  --sidebar-bg:      rgba(255,255,255,0.02);
+  --header-bg:       rgba(13,27,42,0.90);
+  --nav-hover:       rgba(255,255,255,0.04);
+  --muted:           rgba(255,255,255,0.05);
+}
+
+/* ================================================================
+   FAMILY B — "PAPER CRAFT"
+   Warm parchment · Ink red · Libre Baskerville
+   ================================================================ */
+[data-theme="paper"] {
+  --bg:              #f0eeea;
+  --bg-card:         #faf7f2;
+  --bg-card-hover:   #ffffff;
+  --border:          rgba(26,16,8,0.10);
+  --border-strong:   rgba(26,16,8,0.18);
+  --fg:              #1a1008;
+  --fg-muted:        #7a6a58;
+  --fg-subtle:       #a89888;
+  --primary:         #c0392b;
+  --primary-fg:      #ffffff;
+  --primary-glow:    rgba(192,57,43,0.15);
+  --secondary:       #7d4f2e;
+  --destructive:     #c0392b;
+  --destructive-bg:  rgba(192,57,43,0.08);
+  --glass-bg:        #faf7f2;
+  --glass-border:    rgba(26,16,8,0.09);
+  --badge-color:     #c0392b;
+  --badge-bg:        rgba(192,57,43,0.06);
+  --badge-border:    rgba(192,57,43,0.16);
+  --progress-fill:   #c0392b;
+  --progress-track:  rgba(26,16,8,0.10);
+  --font-heading:    'Libre Baskerville', serif;
+  --font-body:       'DM Sans', sans-serif;
+  --font-mono:       'JetBrains Mono', monospace;
+  --radius-sm:       4px;
+  --radius-md:       8px;
+  --radius-lg:       12px;
+  --radius-xl:       16px;
+  --shadow-card:     0 4px 20px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.06);
+  --shadow-glow:     0 0 24px rgba(192,57,43,0.08);
+  --input-bg:        #ffffff;
+  --input-border:    rgba(26,16,8,0.14);
+  --input-focus:     rgba(192,57,43,0.28);
+  --correct:         #059669;
+  --correct-bg:      rgba(5,150,105,0.10);
+  --wrong:           #c0392b;
+  --wrong-bg:        rgba(192,57,43,0.10);
+  --scrollbar-thumb: rgba(26,16,8,0.14);
+  --sidebar-bg:      rgba(26,16,8,0.03);
+  --header-bg:       rgba(240,238,234,0.92);
+  --nav-hover:       rgba(26,16,8,0.04);
+  --muted:           rgba(26,16,8,0.06);
+}
+
+
+/* ================================================================
+   BASE STYLES — driven entirely by variables
+   ================================================================ */
+
+html {
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+body {
+  background-color: var(--bg) !important;
+  color: var(--fg) !important;
+  font-family: var(--font-body) !important;
+}
+
+/* Heading font */
+h1, h2, h3, h4, h5, h6,
+.font-heading {
+  font-family: var(--font-heading) !important;
+}
+
+/* ================================================================
+   GLASS CARD — replaces all glass-card instances
+   ================================================================ */
+.glass-card {
+  background: var(--glass-bg) !important;
+  border: 1px solid var(--glass-border) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-card) !important;
+  color: var(--fg) !important;
+  transition:
+    background 0.3s ease,
+    border-color 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+/* ================================================================
+   GLASS INPUT
+   ================================================================ */
+.glass-input {
+  background: var(--input-bg) !important;
+  border: 1px solid var(--input-border) !important;
+  border-radius: var(--radius-md) !important;
+  color: var(--fg) !important;
+  font-family: var(--font-body) !important;
+  font-size: 14px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  outline: none;
+}
+
+.glass-input:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px var(--input-focus) !important;
+}
+
+.glass-input::placeholder {
+  color: var(--fg-subtle) !important;
+}
+
+/* ================================================================
+   OVERRIDE TAILWIND HARDCODED COLORS
+   These are the classes you use everywhere — now they read from
+   CSS variables instead of fixed hex values.
+   ================================================================ */
+
+/* --- text --- */
+.text-foreground       { color: var(--fg) !important; }
+.text-muted-foreground { color: var(--fg-muted) !important; }
+.text-primary          { color: var(--primary) !important; }
+.text-secondary        { color: var(--secondary) !important; }
+.text-destructive      { color: var(--destructive) !important; }
+
+/* white text → theme foreground */
+[data-theme="paper"]    .text-white,
+[data-theme="midnight"] .text-white { color: var(--fg) !important; }
+[data-theme="electric"] .text-white { color: var(--fg) !important; }
+
+/* --- background --- */
+.bg-background         { background-color: var(--bg) !important; }
+.bg-card               { background-color: var(--bg-card) !important; }
+.bg-muted              { background-color: var(--muted) !important; }
+
+/* primary tints */
+.bg-primary\/5   { background-color: color-mix(in srgb, var(--primary) 5%,  transparent) !important; }
+.bg-primary\/10  { background-color: color-mix(in srgb, var(--primary) 10%, transparent) !important; }
+.bg-primary\/15  { background-color: color-mix(in srgb, var(--primary) 15%, transparent) !important; }
+.bg-primary\/20  { background-color: color-mix(in srgb, var(--primary) 20%, transparent) !important; }
+.bg-primary\/30  { background-color: color-mix(in srgb, var(--primary) 30%, transparent) !important; }
+
+/* secondary tints */
+.bg-secondary\/10 { background-color: color-mix(in srgb, var(--secondary) 10%, transparent) !important; }
+.bg-secondary\/15 { background-color: color-mix(in srgb, var(--secondary) 15%, transparent) !important; }
+
+/* destructive tints */
+.bg-destructive\/10 { background-color: color-mix(in srgb, var(--destructive) 10%, transparent) !important; }
+.bg-destructive\/20 { background-color: color-mix(in srgb, var(--destructive) 20%, transparent) !important; }
+
+/* card/black backgrounds that should follow theme */
+.bg-card\/40,
+.bg-card\/80        { background-color: color-mix(in srgb, var(--bg-card) 80%, transparent) !important; }
+.bg-black\/20       { background-color: color-mix(in srgb, var(--bg) 80%, transparent) !important; }
+.bg-black\/60,
+.bg-black\/70       { background-color: color-mix(in srgb, var(--bg) 70%, black 30%) !important; }
+
+/* white/opacity backgrounds → themed */
+.bg-white\/\[0\.04\], .bg-white\/\[0\.05\], .bg-white\/\[0\.06\],
+.bg-white\/\[0\.07\], .bg-white\/\[0\.08\], .bg-white\/\[0\.10\] {
+  background-color: var(--muted) !important;
+}
+
+/* --- borders --- */
+.border-white\/\[0\.06\],
+.border-white\/\[0\.08\],
+.border-white\/\[0\.10\],
+.border-white\/\[0\.12\],
+.border-white\/\[0\.14\] {
+  border-color: var(--border) !important;
+}
+.border-white\/\[0\.04\],
+.border-white\/\[0\.05\] {
+  border-color: var(--glass-border) !important;
+}
+.border-primary        { border-color: var(--primary) !important; }
+.border-primary\/20    { border-color: color-mix(in srgb, var(--primary) 20%, transparent) !important; }
+.border-primary\/30    { border-color: color-mix(in srgb, var(--primary) 30%, transparent) !important; }
+.border-primary\/40    { border-color: color-mix(in srgb, var(--primary) 40%, transparent) !important; }
+.border-destructive\/20 { border-color: color-mix(in srgb, var(--destructive) 20%, transparent) !important; }
+
+/* --- sidebar & header --- */
+aside.bg-card\/40,
+aside  { background-color: var(--sidebar-bg) !important; }
+
+header {
+  background-color: var(--header-bg) !important;
+  border-bottom-color: var(--border) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* nav items */
+nav a,
+nav button { color: var(--fg-muted) !important; }
+nav a:hover,
+nav button:hover { color: var(--fg) !important; }
+
+/* --- Primary button (bg-primary text-primary-foreground) --- */
+.bg-primary {
+  background-color: var(--primary) !important;
+}
+.text-primary-foreground {
+  color: var(--primary-fg) !important;
+}
+
+/* --- lime-glow → primary glow --- */
+.lime-glow,
+.primary-glow {
+  box-shadow: 0 0 24px var(--primary-glow), 0 0 48px color-mix(in srgb, var(--primary) 8%, transparent) !important;
+}
+
+/* --- Progress / scrollbar --- */
+::-webkit-scrollbar           { width: 6px; height: 4px; }
+::-webkit-scrollbar-track     { background: transparent; }
+::-webkit-scrollbar-thumb     { background: var(--scrollbar-thumb); border-radius: 4px; }
+
+/* --- Fixed backdrop overlays (modals) --- */
+.backdrop-blur-sm  { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.backdrop-blur-xl  { backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+
+/* Paper theme: modal overlays need proper dark background still */
+[data-theme="paper"] .bg-black\/60,
+[data-theme="paper"] .bg-black\/70 {
+  background-color: rgba(26,16,8,0.55) !important;
+}
+
+/* ================================================================
+   PAGE-LEVEL BACKGROUNDS
+   ================================================================ */
+
+/* min-h-screen (every page wrapper) */
+.min-h-screen {
+  background-color: var(--bg) !important;
+}
+
+/* Main content areas */
+main {
+  background-color: transparent !important;
+  color: var(--fg) !important;
+}
+
+/* ================================================================
+   SIDEBAR BORDER
+   ================================================================ */
+.border-r,
+.border-b,
+.border-l,
+.border-t {
+  border-color: var(--border);
+}
+
+/* ================================================================
+   CARDS — card-hover-glow
+   ================================================================ */
+.card-hover-glow:hover {
+  box-shadow: var(--shadow-glow) !important;
+}
+
+/* ================================================================
+   STAT / KPI CARDS — glass-card p-5 etc.
+   ================================================================ */
+.glass-card p,
+.glass-card span,
+.glass-card div {
+  color: inherit;
+}
+
+/* ================================================================
+   TABLE ROWS (CourseEditor, Analytics)
+   ================================================================ */
+tr {
+  border-color: var(--border) !important;
+}
+
+tr:hover {
+  background-color: var(--nav-hover) !important;
+}
+
+/* ================================================================
+   MOBILE BOTTOM NAV
+   ================================================================ */
+nav.fixed {
+  background-color: var(--header-bg) !important;
+  border-top-color: var(--border) !important;
+}
+
+/* ================================================================
+   SELECT DROPDOWN (LearnerDropdown)
+   ================================================================ */
+select {
+  background: var(--input-bg) !important;
+  border-color: var(--input-border) !important;
+  color: var(--fg) !important;
+}
+select option {
+  background: var(--bg-card) !important;
+  color: var(--fg) !important;
+}
+
+/* ================================================================
+   PAPER THEME — special overrides for light mode legibility
+   ================================================================ */
+
+/* Status badges */
+[data-theme="paper"] .bg-primary\/15 {
+  background-color: rgba(192,57,43,0.10) !important;
+}
+[data-theme="paper"] .text-primary {
+  color: #c0392b !important;
+}
+
+/* Card hover in paper needs a shadow, not a glow */
+[data-theme="paper"] .glass-card:hover {
+  box-shadow: 0 8px 32px rgba(0,0,0,0.10) !important;
+}
+
+/* Paper sidebar */
+[data-theme="paper"] aside {
+  background-color: #e8e4de !important;
+  border-color: rgba(26,16,8,0.10) !important;
+}
+
+/* Paper header */
+[data-theme="paper"] header {
+  background-color: rgba(240,238,234,0.95) !important;
+  border-color: rgba(26,16,8,0.10) !important;
+}
+
+/* Paper mobile nav */
+[data-theme="paper"] nav.fixed {
+  background-color: rgba(240,238,234,0.95) !important;
+}
+
+/* ================================================================
+   ANALYTICS CHART COLORS — keep neon/vivid across themes
+   ================================================================ */
+.text-emerald-400 { color: #34d399 !important; }
+.text-amber-400   { color: #fbbf24 !important; }
+.text-red-400     { color: #f87171 !important; }
+.text-blue-400    { color: #60a5fa !important; }
+.text-purple-400  { color: #c084fc !important; }
+
+/* ================================================================
+   SMOOTH THEME TRANSITIONS on all elements
+   ================================================================ */
+*, *::before, *::after {
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    color 0.15s ease;
+}
+
+/* Don't transition transforms/opacity (breaks animations) */
+[class*="animate"],
+[class*="motion"] {
+  transition: none !important;
+}

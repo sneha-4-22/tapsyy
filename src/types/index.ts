@@ -1,0 +1,96 @@
+// Core types for Tapsy microlearning platform
+
+export interface Course {
+  id: string;
+  title: string;
+  description: string;
+  topic: string;
+  audience: string;
+  cardCount: number;
+  learnerCount: number;
+  completionRate: number;
+  shareId: string;
+  createdAt: string;
+  status: "draft" | "published";
+  theme: string;
+}
+
+// Card types
+export type InfoCard = {
+  type: "info";
+  id: string;
+  courseId: string;
+  order: number;
+  title: string;
+  body: string;
+  emoji?: string;
+};
+
+export type QuizCard = {
+  type: "quiz";
+  id: string;
+  courseId: string;
+  order: number;
+  question: string;
+  options: { text: string; isCorrect: boolean }[];
+  explanation: string;
+};
+
+export type PollCard = {
+  type: "poll";
+  id: string;
+  courseId: string;
+  order: number;
+  question: string;
+  options: { text: string; votes: number }[];
+};
+
+export type AudioCard = {
+  type: "audio";
+  id: string;
+  courseId: string;
+  order: number;
+  title: string;
+  description: string;
+  audioDuration: number;
+};
+
+export type VideoCard = {
+  type: "video";
+  id: string;
+  courseId: string;
+  order: number;
+  title: string;
+  body?: string;
+  description?: string;
+  videoUrl?: string;
+};
+
+export type PodcastCard = {
+  type: "podcast";
+  id: string;
+  courseId: string;
+  order: number;
+  title: string;
+  audioFileId: string | null;
+};
+
+export type CourseCard = InfoCard | QuizCard | PollCard | AudioCard | VideoCard | PodcastCard;
+
+// User type
+export interface User {
+  $id: string;
+  name: string;
+  email: string;
+}
+
+// Token usage
+export interface TokenUsage {
+  userId: string;
+  appSlug: string;
+  tokensUsed: number;
+  tokensLimit: number;
+  tier: string;
+  resetAt: string;
+  lastUpdatedAt: string;
+}

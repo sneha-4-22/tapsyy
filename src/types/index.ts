@@ -1,4 +1,5 @@
 // Core types for Tapsy microlearning platform
+import type { SimulationResponse } from "@/services/simulationService";
 
 export interface Course {
   id: string;
@@ -98,4 +99,34 @@ export interface TokenUsage {
   tier: string;
   resetAt: string;
   lastUpdatedAt: string;
+}
+
+// ── Learner Session (for trackByEmail) ───────────────────────
+export interface CardActivity {
+  cardId: string;
+  cardOrder: number;
+  type: string;
+  timeSpent?: number;
+  answer?: number;
+  correct?: boolean;
+}
+
+export interface LearnerSessionData {
+  courseId: string;
+  shareId: string;
+  sessionId: string;
+  compositeKey: string;
+  learnerEmail: string;
+  currentCard: number;
+  completed: boolean;
+  lastViewedAt: string;
+  cardActivity: string[];           // JSON.stringify(CardActivity)[]
+  preAssessmentScore?: number;
+  postAssessmentScore?: number;
+  preAssessmentAnswers?: string[];  // preAnswers.map(String)
+  preAssessmentQuestions?: string[]; // preQuestions.map(q => JSON.stringify(q))
+  completedAt?: string;
+  // ── Simulation fields ──────────────────────────────────────
+  simulationScore?: number;
+  simulationResponses?: string[];   // simulationResponses.map(r => JSON.stringify(r))
 }

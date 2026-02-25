@@ -15,6 +15,9 @@ import Assessment, {
   type AssessmentQuestion,
   type CardContentSummary,
 } from "@/components/Assessment";
+import Simulation from "@/components/Simulation";
+import CertificateView from "@/components/CertificateView";
+import type { SimulationResponse } from "@/services/simulationService";
 
 const client = new Client()
   .setEndpoint(import.meta.env.VITE_APPWRITE_ENDPOINT)
@@ -35,7 +38,7 @@ interface CardActivity {
   pollVote?: number;
 }
 
-type LearnerPhase = "email" | "pre-assessment" | "learning" | "post-assessment" | "report";
+type LearnerPhase = "email" | "pre-assessment" | "learning" | "post-assessment" | "simulation" | "certificate" | "report";
 
 const ensureAnonSession = async (): Promise<void> => {
   try {
@@ -94,7 +97,9 @@ const trackByEmail = async (
   preScore?: number,
   postScore?: number,
   preQuestions?: AssessmentQuestion[],
-  preAnswers?: number[]
+  preAnswers?: number[],
+  simulationScore?: number,
+  simulationResponses?: SimulationResponse[]
 ): Promise<void> => {
   try {
     const compositeKey = `${email.toLowerCase().trim()}_${courseId}`;
@@ -115,6 +120,10 @@ const trackByEmail = async (
     if (preAnswers) data.preAssessmentAnswers = preAnswers.map(String);
     if (preQuestions) data.preAssessmentQuestions = preQuestions.map((q) => JSON.stringify(q));
     if (completed) data.completedAt = new Date().toISOString();
+    if (simulationScore !== undefined) data.simulationScore = simulationScore;
+    if (simulationResponses && simulationResponses.length > 0) {
+      data.simulationResponses = simulationResponses.map((r) => JSON.stringify(r));
+    }
     if (existing.documents.length > 0) {
       await db.updateDocument(DB_ID, "learner_sessions", existing.documents[0].$id, data);
     } else {
@@ -132,7 +141,6 @@ const selectAdaptiveCards = (
   preQuestions: AssessmentQuestion[]
 ): CourseCard[] => {
 
-  // ── High scorers: condensed interactive path ──
   if (preScore >= 90) {
     const interactive = allCards.filter(c => c.type === "quiz" || c.type === "poll" || c.type === "podcast");
     const minimal = allCards.filter(c => c.type === "info" || c.type === "video").slice(0, 2);
@@ -140,79 +148,46 @@ const selectAdaptiveCards = (
     return combined.length >= 2 ? combined : allCards;
   }
 
-  // ── Find which questions were answered wrong ──
   const wrongQuestions = preAnswers
     .map((ans, i) => ans !== preQuestions[i]?.correctIndex ? preQuestions[i] : null)
     .filter((q): q is AssessmentQuestion => q !== null);
 
-  // ── Perfect score under 90: show condensed course ──
   if (wrongQuestions.length === 0) {
     const nonInfo = allCards.filter(c => c.type !== "info");
     return nonInfo.length >= 2 ? nonInfo : allCards.slice(0, Math.ceil(allCards.length / 2));
   }
 
-  // ── Build a set of card indices that need review ──
-  // Primary: use sourceCardIndex if available (direct mapping)
   const weakCardIndices = new Set<number>();
   const weakConceptTags = new Set<string>();
 
   wrongQuestions.forEach(q => {
-    // Direct card mapping via sourceCardIndex
     if (q.sourceCardIndex !== undefined && q.sourceCardIndex >= 0 && q.sourceCardIndex < allCards.length) {
       weakCardIndices.add(q.sourceCardIndex);
     }
-    // Also collect concept tags for fuzzy fallback
     if (q.conceptTag) {
       weakConceptTags.add(q.conceptTag.toLowerCase());
     }
-    // Also collect keywords from question + correct answer for fallback
     const correctAnswer = q.options[q.correctIndex] ?? "";
     const combined = `${q.question} ${correctAnswer}`.toLowerCase();
     const keywords = combined.split(/\s+/).filter(w => w.length > 3);
     keywords.forEach(kw => weakConceptTags.add(kw));
   });
 
-  // ── Score every card ──
   const scored = allCards.map((card, idx) => {
-    // Direct hit: this card was directly mapped to a wrong question
-    if (weakCardIndices.has(idx)) {
-      return { card, score: 4 };
-    }
-
-    // Always include interactive cards (quiz, poll, podcast) as reinforcement
-    if (card.type === "quiz" || card.type === "poll" || card.type === "podcast") {
-      return { card, score: 2 };
-    }
-
-    // Fuzzy match on card text vs weak concept tags / keywords
+    if (weakCardIndices.has(idx)) return { card, score: 4 };
+    if (card.type === "quiz" || card.type === "poll" || card.type === "podcast") return { card, score: 2 };
     const cardText = `${(card as any).title ?? ""} ${(card as any).body ?? ""} ${(card as any).question ?? ""}`.toLowerCase();
-
     let matchScore = 0;
-    weakConceptTags.forEach(tag => {
-      if (cardText.includes(tag)) matchScore++;
-    });
-
+    weakConceptTags.forEach(tag => { if (cardText.includes(tag)) matchScore++; });
     if (matchScore >= 3) return { card, score: 3 };
     if (matchScore >= 1) return { card, score: 2 };
     return { card, score: 1 };
   });
 
-  // ── Select: score >= 2 first, pad with score 1 if needed ──
-  const relevant = scored
-    .filter(s => s.score >= 2)
-    .sort((a, b) => b.score - a.score)
-    .map(s => s.card);
-
-  const irrelevant = scored
-    .filter(s => s.score === 1)
-    .map(s => s.card);
-
+  const relevant = scored.filter(s => s.score >= 2).sort((a, b) => b.score - a.score).map(s => s.card);
+  const irrelevant = scored.filter(s => s.score === 1).map(s => s.card);
   let selected = relevant;
-  if (selected.length < 3) {
-    selected = [...selected, ...irrelevant.slice(0, 3 - selected.length)];
-  }
-
-  // ── Restore original card order ──
+  if (selected.length < 3) selected = [...selected, ...irrelevant.slice(0, 3 - selected.length)];
   const selectedIds = new Set(selected.map(c => c.id));
   return allCards.filter(c => selectedIds.has(c.id));
 };
@@ -416,6 +391,8 @@ const LearnerView = () => {
   const [course, setCourse] = useState<Course | null>(null);
   const [allCards, setAllCards] = useState<CourseCard[]>([]);
   const [adaptiveCards, setAdaptiveCards] = useState<CourseCard[]>([]);
+  const [simulationScore, setSimulationScore] = useState<number | null>(null);
+  const [simulationResponses, setSimulationResponses] = useState<SimulationResponse[]>([]);
 
   const [phase, setPhase] = useState<LearnerPhase>("email");
   const [learnerEmail, setLearnerEmail] = useState<string | null>(null);
@@ -474,9 +451,21 @@ const LearnerView = () => {
   useEffect(() => {
     if (!course || !learnerEmail || !shareId || phase === "email" || phase === "pre-assessment") return;
     const completed = phase === "report";
-    trackByEmail(learnerEmail, course.id, shareId, current, completed, cardActivity,
-      preScore ?? undefined, postScore ?? undefined, preQuestions, preAnswers);
-  }, [current, cardActivity, phase, postScore]);
+    trackByEmail(
+      learnerEmail,
+      course.id,
+      shareId,
+      current,
+      completed,
+      cardActivity,
+      preScore ?? undefined,
+      postScore ?? undefined,
+      preQuestions,
+      preAnswers,
+      simulationScore ?? undefined,
+      simulationResponses.length > 0 ? simulationResponses : undefined
+    );
+  }, [current, cardActivity, phase, postScore, simulationScore]);
 
   const markCardReached = (newIdx: number) => {
     const timeOnPrev = Math.round((Date.now() - cardEnteredAt.current) / 1000);
@@ -517,12 +506,9 @@ const LearnerView = () => {
 
   const handleEmailEnter = async (email: string) => {
     setLearnerEmail(email);
-    
     if (course?.id) {
       const cached = await getAssessmentCache(course.id, allCards.length);
-      if (cached) {
-        setAssessmentQuestions(cached);
-      }
+      if (cached) setAssessmentQuestions(cached);
     }
     setPhase("pre-assessment");
   };
@@ -531,11 +517,9 @@ const LearnerView = () => {
     setPreScore(score);
     setPreAnswers(answers);
     setPreQuestions(questions);
-
     if (course?.id && assessmentQuestions.length === 0) {
       saveAssessmentCache(course.id, questions, allCards.length);
     }
-
     const isAdaptive = course?.adaptiveMode === true;
     let selected: CourseCard[];
     if (!isAdaptive) {
@@ -543,15 +527,26 @@ const LearnerView = () => {
     } else {
       selected = selectAdaptiveCards(allCards, score, answers, questions);
     }
-
     setAdaptiveCards(selected);
     setCurrent(0);
     setPhase("learning");
   };
 
+  // ── UPDATED: post-assessment → simulation (not report) ──
   const handlePostAssessmentComplete = (score: number) => {
     setPostScore(score);
-    setPhase("report");
+    setPhase("simulation");
+  };
+
+  // ── NEW: simulation complete handler ──
+  const handleSimulationComplete = (score: number, responses: SimulationResponse[]) => {
+    setSimulationScore(score);
+    setSimulationResponses(responses);
+    if (score >= 70) {
+      setPhase("certificate");
+    } else {
+      setPhase("report");
+    }
   };
 
   const goNext = () => {
@@ -821,6 +816,84 @@ const LearnerView = () => {
               onComplete={handlePostAssessmentComplete}
               cachedQuestions={preQuestions}
               courseCards={courseCardContent}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── NEW: Simulation phase ──
+  if (phase === "simulation") {
+    return (
+      <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
+        <div className="flex items-center justify-between px-5 pt-4 pb-2 z-10 shrink-0">
+          <span className="font-heading font-bold text-sm text-muted-foreground">tapsy</span>
+          <div className="flex items-center gap-2 text-xs px-3 py-1 rounded-full bg-secondary/10 text-secondary border border-secondary/20">
+            <div className="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse" />
+            Simulation
+          </div>
+        </div>
+        <div className="flex-1 flex flex-col justify-center overflow-y-auto">
+          <div
+            className="glass-card mx-4 flex flex-col"
+            style={{
+              maxWidth: "420px",
+              margin: "0 auto",
+              width: "calc(100% - 32px)",
+              maxHeight: "calc(100vh - 100px)",
+              overflowY: "auto",
+            }}
+          >
+            <Simulation
+              courseTitle={course.title}
+              courseTopic={course.topic || course.title}
+              courseCards={courseCardContent}
+              onComplete={handleSimulationComplete}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── NEW: Certificate phase ──
+  if (phase === "certificate") {
+    return (
+      <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
+        {/* Confetti */}
+        <div className="fixed inset-0 pointer-events-none z-50">
+          {Array.from({ length: 40 }).map((_, i) => (
+            <motion.div
+              key={i}
+              className="absolute w-2 h-2 rounded-full"
+              initial={{ top: "-5%", left: `${Math.random() * 100}%`, opacity: 1 }}
+              animate={{ top: "110%", opacity: 0, rotate: Math.random() * 360 }}
+              transition={{ duration: 2 + Math.random() * 1.5, delay: Math.random() * 0.5 }}
+              style={{
+                backgroundColor: ["#C6FF00", "#A78BFA", "#FF6B6B", "#4ADE80", "#D4A843"][i % 5],
+              }}
+            />
+          ))}
+        </div>
+        <div className="flex items-center justify-between px-5 pt-4 pb-2 z-10 shrink-0">
+          <span className="font-heading font-bold text-sm text-muted-foreground">tapsy</span>
+          <div className="text-xs text-muted-foreground px-2.5 py-1 rounded-full" style={{ background: "var(--muted)" }}>
+            {learnerEmail}
+          </div>
+        </div>
+        <div className="flex-1 flex items-center justify-center p-4 overflow-y-auto">
+          <div
+            className="glass-card overflow-y-auto"
+            style={{ maxWidth: "420px", width: "100%", maxHeight: "calc(100vh - 80px)" }}
+          >
+            <CertificateView
+              learnerEmail={learnerEmail ?? ""}
+              courseTitle={course.title}
+              simulationScore={simulationScore ?? 0}
+              postScore={postScore ?? 0}
+              onContinue={() => setPhase("report")}
+              onShare={() => navigator.clipboard.writeText(window.location.href)}
             />
           </div>
         </div>

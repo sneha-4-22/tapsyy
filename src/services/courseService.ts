@@ -1,6 +1,8 @@
 import { Client, Databases, ID, Query } from "appwrite";
 import type { Course, CourseCard } from "@/types";
 
+import type { SimulationResponse } from "@/services/simulationService";
+
 const client = new Client()
   .setEndpoint(import.meta.env.VITE_APPWRITE_ENDPOINT)
   .setProject(import.meta.env.VITE_APPWRITE_PROJECT_ID);

@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { Brain, ArrowRight, Target } from "lucide-react";
-
 
 export interface AssessmentQuestion {
   question: string;
@@ -22,38 +21,46 @@ interface AssessmentProps {
   courseTitle: string;
   courseTopic: string;
   type: "pre" | "post";
-  preScore?: number; 
+  preScore?: number;
   onComplete: (score: number, answers: number[], questions: AssessmentQuestion[]) => void;
-  cachedQuestions?: AssessmentQuestion[];
+  cachedQuestions?: AssessmentQuestion[]; // post-assessment mein same questions reuse
   courseCards?: CardContentSummary[];
 }
 
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 
-// ─── Generate questions FROM COURSE CONTENT ───────────────────────────────────
+// ══════════════════════════════════════════════════════════════
+// MAIN GENERATION FUNCTION
+//
+// AI khud decide karta hai kitne questions banane hain —
+// content padhke. Min 3, Max 20. Quality > quantity.
+// ══════════════════════════════════════════════════════════════
 export const generateAssessmentFromContent = async (
   topic: string,
   courseCards: CardContentSummary[]
 ): Promise<AssessmentQuestion[]> => {
-  // Course content ka summary banao - quiz/info/poll content extract karo
+  // Saare cards ka content extract karo
   const contentParts: string[] = [];
 
-  courseCards.forEach((card) => {
-    if (card.type === "info" && card.title && card.body) {
-      contentParts.push(`Concept: "${card.title}" — ${card.body}`);
+  courseCards.forEach((card, idx) => {
+    if (card.type === "info" && card.title) {
+      contentParts.push(`[Card ${idx + 1} - Concept] "${card.title}": ${card.body ?? ""}`);
     } else if (card.type === "quiz" && card.question) {
       const correct = card.options?.find((o) => o.isCorrect)?.text ?? "";
-      contentParts.push(`Key fact (quiz): "${card.question}" → Correct: ${correct}. Explanation: ${card.explanation ?? ""}`);
+      contentParts.push(
+        `[Card ${idx + 1} - Quiz] Q: "${card.question}" → Correct answer: "${correct}". ${card.explanation ? `Explanation: ${card.explanation}` : ""}`
+      );
     } else if (card.type === "poll" && card.question) {
-      contentParts.push(`Discussion topic (poll): "${card.question}"`);
-    } else if (card.type === "podcast" && card.title) {
-      contentParts.push(`Deep dive topic: "${card.title}"`);
+      contentParts.push(`[Card ${idx + 1} - Poll/Discussion] "${card.question}"`);
     } else if (card.type === "video" && card.title) {
-      contentParts.push(`Video lesson: "${card.title}" — ${card.body ?? ""}`);
+      contentParts.push(`[Card ${idx + 1} - Video] "${card.title}": ${card.body ?? ""}`);
+    } else if (card.type === "podcast" && card.title) {
+      contentParts.push(`[Card ${idx + 1} - Deep Dive] "${card.title}"`);
     }
   });
 
-  const contentSummary = contentParts.slice(0, 15).join("\n");
+  const contentSummary = contentParts.join("\n\n");
+  const totalCards = courseCards.length;
 
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
@@ -65,20 +72,26 @@ export const generateAssessmentFromContent = async (
           {
             parts: [
               {
-                text: `You are creating a knowledge assessment quiz for a microlearning course on: "${topic}"
+                text: `You are creating a knowledge assessment for a microlearning course on: "${topic}"
 
-Here is the ACTUAL CONTENT from the course cards:
+This course has ${totalCards} cards. Here is the complete course content:
+
 ${contentSummary}
 
-Generate exactly 5 multiple-choice questions STRICTLY based on the above course content.
+Your task: Generate multiple-choice questions that COMPREHENSIVELY cover this course content.
+
 Rules:
-- Questions must be directly derived from the content above — not generic knowledge
+- Read ALL card content carefully before deciding how many questions to make
+- Generate between 3 and 20 questions — YOU decide the right number based on content depth
+- More content = more questions. A 3-card course might need 4-6 questions. A 15-card course might need 12-18 questions.
+- Every important concept, quiz answer, and key idea from the cards should be tested
 - Each question has exactly 4 options (A, B, C, D)
 - One clearly correct answer per question
-- Questions test understanding of concepts taught in this specific course
-- Mix of easy and medium difficulty
+- Mix easy and medium difficulty
+- Questions must be DIRECTLY derived from the course content above — no generic knowledge
+- Do NOT make questions about meta-topics (like "what type of card is this")
 
-Return ONLY valid JSON array, no markdown:
+Return ONLY a valid JSON array, no markdown, no explanation:
 [
   {
     "question": "...",
@@ -90,19 +103,27 @@ Return ONLY valid JSON array, no markdown:
             ],
           },
         ],
-        generationConfig: { temperature: 0.5, maxOutputTokens: 2048 },
+        generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
       }),
     }
   );
+
   const data = await res.json();
   const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "[]";
-  return JSON.parse(raw.replace(/```json\n?|```\n?/g, "").trim());
+  const cleaned = raw.replace(/```json\n?|```\n?/g, "").trim();
+  const parsed = JSON.parse(cleaned);
+
+  // Sanity check — min 3 questions
+  if (!Array.isArray(parsed) || parsed.length < 3) {
+    throw new Error("Too few questions generated");
+  }
+
+  return parsed;
 };
 
-// Fallback: generic questions agar content nahi hai
+// Fallback: generic questions (agar cards nahi hain)
 export const generateAssessmentQuestions = async (
-  topic: string,
-  difficulty: "foundational" | "mixed" = "mixed"
+  topic: string
 ): Promise<AssessmentQuestion[]> => {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
@@ -114,22 +135,15 @@ export const generateAssessmentQuestions = async (
           {
             parts: [
               {
-                text: `Generate exactly 5 multiple-choice questions to assess ${difficulty === "foundational" ? "foundational" : "comprehensive"} knowledge of: "${topic}"
+                text: `Generate 5 multiple-choice questions to assess foundational knowledge of: "${topic}"
 
 Rules:
-- Each question has exactly 4 options (A, B, C, D)
-- Questions test practical understanding, not trivial facts
-- ${difficulty === "foundational" ? "Questions should be accessible to beginners" : "Mix easy, medium, and hard questions"}
+- Each question has exactly 4 options (A, B, C, D)  
 - One clearly correct answer per question
+- Practical, not trivial
 
-Return ONLY valid JSON array, no markdown:
-[
-  {
-    "question": "...",
-    "options": ["...", "...", "...", "..."],
-    "correctIndex": 0
-  }
-]`,
+Return ONLY valid JSON array:
+[{"question":"...","options":["...","...","...","..."],"correctIndex":0}]`,
               },
             ],
           },
@@ -143,24 +157,18 @@ Return ONLY valid JSON array, no markdown:
   return JSON.parse(raw.replace(/```json\n?|```\n?/g, "").trim());
 };
 
-// ─── Score Ring ───────────────────────────────────────────────────────────────
+// ─── Score Ring ───────────────────────────────────────────────
 const ScoreRing = ({ score, size = 80 }: { score: number; size?: number }) => {
   const r = (size - 10) / 2;
   const circ = 2 * Math.PI * r;
   const fill = (score / 100) * circ;
   const color = score >= 80 ? "#4ade80" : score >= 50 ? "#fbbf24" : "#f87171";
-
   return (
     <svg width={size} height={size} className="-rotate-90">
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={8} />
       <motion.circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={color}
-        strokeWidth={8}
-        strokeLinecap="round"
+        cx={size / 2} cy={size / 2} r={r} fill="none"
+        stroke={color} strokeWidth={8} strokeLinecap="round"
         initial={{ strokeDasharray: `0 ${circ}` }}
         animate={{ strokeDasharray: `${fill} ${circ - fill}` }}
         transition={{ duration: 1, ease: "easeOut" }}
@@ -169,7 +177,7 @@ const ScoreRing = ({ score, size = 80 }: { score: number; size?: number }) => {
   );
 };
 
-// ─── Main Assessment Component ────────────────────────────────────────────────
+// ─── Main Assessment Component ────────────────────────────────
 const Assessment = ({
   courseTitle,
   courseTopic,
@@ -191,22 +199,20 @@ const Assessment = ({
     const load = async () => {
       setLoading(true);
       try {
-        // Post-assessment mein same questions reuse karo (cached)
         if (cachedQuestions && cachedQuestions.length > 0) {
+          // Post-assessment ya already cached — direct use karo, no AI call
           setQuestions(cachedQuestions);
         } else if (courseCards && courseCards.length > 0) {
-          // Course content se questions generate karo
+          // AI se generate karo (content-based, AI decides count)
           const qs = await generateAssessmentFromContent(courseTopic, courseCards);
           setQuestions(qs);
         } else {
-          // Fallback: generic questions
-          const qs = await generateAssessmentQuestions(
-            courseTopic,
-            type === "pre" ? "foundational" : "mixed"
-          );
+          // Fallback
+          const qs = await generateAssessmentQuestions(courseTopic);
           setQuestions(qs);
         }
       } catch {
+        // Last resort fallback
         setQuestions([
           {
             question: `What is the most important aspect of ${courseTopic}?`,
@@ -223,12 +229,10 @@ const Assessment = ({
   const handleSelect = (idx: number) => {
     if (selectedNow !== null) return;
     setSelectedNow(idx);
-
     setTimeout(() => {
       const newAnswers = [...selectedAnswers, idx];
       setSelectedAnswers(newAnswers);
       setSelectedNow(null);
-
       if (current + 1 >= questions.length) {
         const correct = newAnswers.filter((ans, i) => ans === questions[i].correctIndex).length;
         const score = Math.round((correct / questions.length) * 100);
@@ -240,7 +244,7 @@ const Assessment = ({
     }, 350);
   };
 
-  // ── Loading ──
+  // ── Loading ──────────────────────────────────────────────────
   if (loading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 py-12">
@@ -252,7 +256,10 @@ const Assessment = ({
           <Brain className="w-6 h-6 text-primary" />
         </motion.div>
         <p className="text-sm text-muted-foreground text-center">
-          {type === "pre" ? "Preparing your skill check" : "Generating final assessment..."}
+          {type === "pre" ? "Analysing course content..." : "Preparing final assessment..."}
+        </p>
+        <p className="text-xs text-muted-foreground/50 text-center">
+          {type === "pre" ? "Building your personalised quiz" : "Same questions, see your growth"}
         </p>
         <div className="flex gap-1">
           {[0, 1, 2].map((i) => (
@@ -268,13 +275,12 @@ const Assessment = ({
     );
   }
 
-  // ── Results Screen ──
+  // ── Results ──────────────────────────────────────────────────
   if (showResult) {
     const correct = selectedAnswers.filter((ans, i) => ans === questions[i].correctIndex).length;
-    const scoreColor =
-      finalScore >= 80 ? "text-emerald-400" : finalScore >= 50 ? "text-amber-400" : "text-red-400";
+    const scoreColor = finalScore >= 80 ? "text-emerald-400" : finalScore >= 50 ? "text-amber-400" : "text-red-400";
 
-    // ── PRE-ASSESSMENT RESULT: sahi/galat mat batao, sirf "done" batao ──
+    // PRE: score mat batao, sirf "done" batao
     if (type === "pre") {
       return (
         <motion.div
@@ -297,18 +303,14 @@ const Assessment = ({
           <p className="text-xs text-muted-foreground/60 mb-8">
             Your results will be revealed after you complete the course 🎯
           </p>
-
-          {/* Adaptive hint */}
           <div className="w-full mb-6 p-3 rounded-xl bg-primary/5 border border-primary/15 text-left">
-            <p className="text-xs text-primary font-medium mb-1">✨ Adaptive Learning Activated</p>
+            <p className="text-xs text-primary font-medium mb-1">✨ Personalised Learning Activated</p>
             <p className="text-xs text-muted-foreground">
-              Based on your responses, we'll personalize your learning path for maximum impact.
+              Based on your responses, we'll tailor your learning path for maximum impact.
             </p>
           </div>
-
           <motion.button
-            whileTap={{ scale: 0.97 }}
-            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.02 }}
             onClick={() => onComplete(finalScore, selectedAnswers, questions)}
             className="w-full py-3.5 rounded-2xl bg-primary text-black font-heading font-bold text-sm flex items-center justify-center gap-2"
           >
@@ -318,15 +320,15 @@ const Assessment = ({
       );
     }
 
-    // ── POST-ASSESSMENT RESULT: score + comparison dikhao ──
+    // POST: score + comparison + question review
     return (
-       <motion.div
-  initial={{ opacity: 0, scale: 0.95 }}
-  animate={{ opacity: 1, scale: 1 }}
-  className="flex-1 flex flex-col items-center px-6 pt-10 pb-8 text-center max-w-sm mx-auto w-full overflow-y-auto"
->
-  <div className="relative mb-4 mt-2">
-    <ScoreRing score={finalScore} size={100} />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="flex-1 flex flex-col items-center px-6 pt-10 pb-8 text-center max-w-sm mx-auto w-full overflow-y-auto"
+      >
+        <div className="relative mb-4 mt-2">
+          <ScoreRing score={finalScore} size={100} />
           <div className="absolute inset-0 flex items-center justify-center">
             <span className={`font-heading font-bold text-2xl ${scoreColor}`}>{finalScore}%</span>
           </div>
@@ -336,7 +338,6 @@ const Assessment = ({
           {correct} out of {questions.length} correct
         </p>
 
-        {/* Pre vs Post comparison */}
         {preScore !== undefined && (
           <div className="mb-5 p-4 rounded-xl bg-white/[0.04] border border-white/[0.08] w-full text-left">
             <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-3">📊 Learning Growth</p>
@@ -364,7 +365,6 @@ const Assessment = ({
           </div>
         )}
 
-        {/* Question-wise review — post mein hi dikhao */}
         <div className="w-full mb-5 space-y-2">
           <p className="text-[10px] text-muted-foreground uppercase tracking-wider text-left mb-2">📝 Question Review</p>
           {questions.map((q, i) => {
@@ -382,13 +382,9 @@ const Assessment = ({
                   </span>
                   <div>
                     {!isCorrect && (
-                      <p className="text-[10px] text-red-400">
-                        You: {q.options[userAns] ?? "—"}
-                      </p>
+                      <p className="text-[10px] text-red-400">You: {q.options[userAns] ?? "—"}</p>
                     )}
-                    <p className="text-[10px] text-emerald-400">
-                      Correct: {q.options[q.correctIndex]}
-                    </p>
+                    <p className="text-[10px] text-emerald-400">Correct: {q.options[q.correctIndex]}</p>
                   </div>
                 </div>
               </div>
@@ -397,8 +393,7 @@ const Assessment = ({
         </div>
 
         <motion.button
-          whileTap={{ scale: 0.97 }}
-          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.02 }}
           onClick={() => onComplete(finalScore, selectedAnswers, questions)}
           className="w-full py-3.5 rounded-2xl bg-primary text-black font-heading font-bold text-sm flex items-center justify-center gap-2"
         >
@@ -408,7 +403,7 @@ const Assessment = ({
     );
   }
 
-  // ── Question Screen ──
+  // ── Question Screen ───────────────────────────────────────────
   const q = questions[current];
   const progress = (current / questions.length) * 100;
 
@@ -420,7 +415,6 @@ const Assessment = ({
       exit={{ opacity: 0, x: -30 }}
       className="flex-1 flex flex-col justify-center px-6 py-6 max-w-sm mx-auto w-full"
     >
-      {/* Header */}
       <div className="mb-5">
         <div className="flex items-center justify-between mb-3">
           <span className="text-[10px] uppercase tracking-widest text-primary font-medium">
@@ -436,9 +430,7 @@ const Assessment = ({
           />
         </div>
         {type === "pre" && (
-          <p className="text-[9px] text-muted-foreground/50 mt-2 text-center">
-            Answer honestly
-          </p>
+          <p className="text-[9px] text-muted-foreground/50 mt-2 text-center">Answer honestly — no right or wrong yet</p>
         )}
       </div>
 

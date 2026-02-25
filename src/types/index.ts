@@ -13,7 +13,11 @@ export interface Course {
   createdAt: string;
   status: "draft" | "published";
   theme: string;
-  adaptiveMode?: boolean; // NEW: true = adaptive learning ON, false = full course shown as-is
+  adaptiveMode?: boolean;
+  // ── Assessment Cache ──────────────────────────────────────
+  assessmentQuestions?: string;    // JSON.stringify(AssessmentQuestion[])
+  assessmentCardCount?: number;    // kitne cards the jab questions bane
+  assessmentGeneratedAt?: string;  // ISO timestamp
 }
 
 // Card types

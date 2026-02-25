@@ -6,12 +6,11 @@ import {
   ChevronLeft, ChevronRight, Rows3, GalleryHorizontal, Star,
   Menu, X, Check, Layout, ListFilter,
 } from "lucide-react";
-import { getCourseByShareId, getCourseCards } from "@/services/courseService";
+import { getCourseByShareId, getCourseCards, getAssessmentCache, saveAssessmentCache } from "@/services/courseService";
 import { Client, Databases, ID, Account, Query } from "appwrite";
 import type { Course, CourseCard } from "@/types";
 import PodcastCard from "@/components/PodcastCard";
 import renderMarkdownText from "@/components/renderMarkdown";
-
 import Assessment, {
   type AssessmentQuestion,
   type CardContentSummary,
@@ -126,72 +125,48 @@ const trackByEmail = async (
   }
 };
 
-// ══════════════════════════════════════════════════════════════
-// ADAPTIVE CARD SELECTION LOGIC
-//
-// adaptiveMode ON  → select cards based on what learner got WRONG
-//                    in pre-assessment (show only relevant content)
-// adaptiveMode OFF → show ALL cards exactly as created (no changes)
-// ══════════════════════════════════════════════════════════════
 const selectAdaptiveCards = (
   allCards: CourseCard[],
   preScore: number,
   preAnswers: number[],
   preQuestions: AssessmentQuestion[]
 ): CourseCard[] => {
-  // If learner aced it (>= 90%), show minimal cards
   if (preScore >= 90) {
-    // Just quizzes and polls — things that need interaction, skip pure info
     const interactive = allCards.filter(c => c.type === "quiz" || c.type === "poll" || c.type === "podcast");
     const minimal = allCards.filter(c => c.type === "info" || c.type === "video").slice(0, 2);
     const combined = [...interactive, ...minimal].sort((a, b) => a.order - b.order);
-    return combined.length >= 3 ? combined : allCards; // fallback if too few
+    return combined.length >= 3 ? combined : allCards;
   }
 
-  // Find which question indices were answered WRONG
   const wrongIndices = preAnswers
     .map((ans, i) => (ans !== preQuestions[i]?.correctIndex ? i : -1))
     .filter(i => i !== -1);
 
-  if (wrongIndices.length === 0) {
-    // Everything correct but score < 90 — show all cards
-    return allCards;
-  }
+  if (wrongIndices.length === 0) return allCards;
 
-  // Map wrong questions to relevant card topics
-  // Strategy: keep ALL non-info cards (quizzes, polls, videos, podcasts)
-  // + only info cards that relate to wrong question topics
   const wrongTopics = wrongIndices
     .map(i => preQuestions[i]?.question?.toLowerCase() ?? "")
     .filter(Boolean);
 
   const scored = allCards.map(card => {
-    // Always include non-info types (they are interactive / video)
     if (card.type !== "info") return { card, score: 2 };
-
-    // For info cards: check if title/body matches any wrong topic keywords
     const cardText = `${card.title ?? ""} ${card.body ?? ""}`.toLowerCase();
     const matches = wrongTopics.filter(topic => {
-      // Extract key words from wrong question (3+ char words)
       const words = topic.split(/\s+/).filter(w => w.length > 3);
       return words.some(w => cardText.includes(w));
     });
-
-    if (matches.length > 0) return { card, score: 3 }; // highly relevant
-    return { card, score: 1 }; // low relevance, might skip
+    if (matches.length > 0) return { card, score: 3 };
+    return { card, score: 1 };
   });
 
-  // Keep cards with score >= 2, plus at least 1 low-score card as context
   const highRelevance = scored.filter(s => s.score >= 2).map(s => s.card);
   const lowRelevance = scored.filter(s => s.score === 1).map(s => s.card);
 
-  // Always show at least 3 cards; add low-relevance ones if needed
   let selected = highRelevance;
   if (selected.length < 3) {
     selected = [...selected, ...lowRelevance.slice(0, 3 - selected.length)];
   }
 
-  // Maintain original order
   const selectedIds = new Set(selected.map(c => c.id));
   return allCards.filter(c => selectedIds.has(c.id));
 };
@@ -221,10 +196,8 @@ const LearningCurveReport = ({
       >
         {improvement >= 20 ? "👩🏻" : improvement >= 5 ? "📈" : improvement >= 0 ? "✅" : "💪"}
       </motion.span>
-
       <h2 className="font-heading text-2xl font-bold mb-1">Learning Complete!</h2>
       <p className="text-sm text-muted-foreground mb-6">"{courseName}"</p>
-
       <div className="w-full mb-6 p-4 rounded-2xl" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
         <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-4 font-medium">Learning Curve</p>
         <div className="flex items-end justify-center gap-6 mb-4 h-28">
@@ -285,7 +258,6 @@ const LearningCurveReport = ({
           ))}
         </div>
       </div>
-
       <div className="w-full mb-5 p-3 rounded-xl bg-primary/5 border border-primary/15 text-left">
         <p className="text-xs text-muted-foreground leading-relaxed">
           {postScore >= 80
@@ -295,7 +267,6 @@ const LearningCurveReport = ({
             : "💡 Good effort! Consider going through the course again to strengthen your knowledge."}
         </p>
       </div>
-
       <motion.button
         whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.02 }}
         onClick={onShare}
@@ -307,16 +278,10 @@ const LearningCurveReport = ({
   );
 };
 
-// ─── Email Gate ───────────────────────────────────────────────
 const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: string) => void }) => {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const saved = localStorage.getItem(`tapsy_email_${course.id}`);
-    if (saved) setEmail(saved);
-  }, [course.id]);
 
   const handleSubmit = async () => {
     const trimmed = email.trim().toLowerCase();
@@ -324,7 +289,6 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) { setError("Please enter a valid email"); return; }
     setLoading(true);
     setError("");
-    localStorage.setItem(`tapsy_email_${course.id}`, trimmed);
     onEnter(trimmed);
   };
 
@@ -357,7 +321,6 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
           </div>
           <div className="w-px h-8" style={{ background: "var(--border)" }} />
           <div className="text-center">
-            {/* Show adaptive badge only if adaptive mode is ON */}
             <p className="text-xl font-bold font-heading">{course.adaptiveMode ? "🧠" : "📋"}</p>
             <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">
               {course.adaptiveMode ? "Adaptive" : "Full Course"}
@@ -402,9 +365,6 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
   );
 };
 
-// ═══════════════════════════════════════════════════════════
-// MAIN LEARNER VIEW
-// ═══════════════════════════════════════════════════════════
 const LearnerView = () => {
   const { shareId } = useParams<{ shareId: string }>();
   const [course, setCourse] = useState<Course | null>(null);
@@ -419,6 +379,7 @@ const LearnerView = () => {
   const [preQuestions, setPreQuestions] = useState<AssessmentQuestion[]>([]);
   const [preAnswers, setPreAnswers] = useState<number[]>([]);
   const [courseCardContent, setCourseCardContent] = useState<CardContentSummary[]>([]);
+  const [assessmentQuestions, setAssessmentQuestions] = useState<AssessmentQuestion[]>([]);
 
   const [current, setCurrent] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
@@ -456,8 +417,6 @@ const LearnerView = () => {
           getCourseCards(c.id).then((cards) => {
             setAllCards(cards);
             setCourseCardContent(extractCardContent(cards));
-            const saved = localStorage.getItem(`tapsy_email_${c.id}`);
-            if (saved) setLearnerEmail(saved);
             const savedStarred = localStorage.getItem(`tapsy_starred_${c.id}`);
             if (savedStarred) setStarred(new Set(JSON.parse(savedStarred)));
           });
@@ -510,9 +469,15 @@ const LearnerView = () => {
     });
   };
 
-  const handleEmailEnter = (email: string) => {
+  const handleEmailEnter = async (email: string) => {
     setLearnerEmail(email);
-    localStorage.setItem(`tapsy_email_${course?.id}`, email);
+    
+    if (course?.id) {
+      const cached = await getAssessmentCache(course.id, allCards.length);
+      if (cached) {
+        setAssessmentQuestions(cached);
+      }
+    }
     setPhase("pre-assessment");
   };
 
@@ -521,20 +486,15 @@ const LearnerView = () => {
     setPreAnswers(answers);
     setPreQuestions(questions);
 
-    // ══════════════════════════════════════════════════════
-    // KEY LOGIC: adaptiveMode check
-    //
-    // OFF → show ALL cards exactly as creator made them
-    // ON  → select only relevant cards based on wrong answers
-    // ══════════════════════════════════════════════════════
-    const isAdaptive = course?.adaptiveMode !== false; // default true
+    if (course?.id && assessmentQuestions.length === 0) {
+      saveAssessmentCache(course.id, questions, allCards.length);
+    }
 
+    const isAdaptive = course?.adaptiveMode !== false;
     let selected: CourseCard[];
     if (!isAdaptive) {
-      // FULL COURSE — no adaptation, show everything in original order
       selected = allCards;
     } else {
-      // ADAPTIVE — select cards based on pre-assessment performance
       selected = selectAdaptiveCards(allCards, score, answers, questions);
     }
 
@@ -786,6 +746,7 @@ const LearnerView = () => {
               type="pre"
               onComplete={handlePreAssessmentComplete}
               courseCards={courseCardContent}
+              cachedQuestions={assessmentQuestions.length > 0 ? assessmentQuestions : undefined}
             />
           </div>
         </div>
@@ -888,7 +849,6 @@ const LearnerView = () => {
             <h1 className="text-sm font-bold truncate max-w-[120px] sm:max-w-[200px]">{course.title}</h1>
             <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold">
               Card {Math.min(current + 1, adaptiveCards.length)} of {adaptiveCards.length}
-              {/* Show adaptive badge only when adaptive mode is ON and cards were reduced */}
               {course.adaptiveMode && adaptiveCards.length < allCards.length && (
                 <span className="text-primary ml-1">· Adaptive</span>
               )}

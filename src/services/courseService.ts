@@ -10,7 +10,7 @@ const db = new Databases(client);
 const DB_ID = import.meta.env.VITE_APPWRITE_DATABASE_ID;
 const COURSES_COL = "courses";
 const CARDS_COL = "cards";
-const SESSIONS_COL = "learner_sessions"; // NEW
+const SESSIONS_COL = "learner_sessions";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const toCourse = (doc: any): Course => ({
@@ -27,6 +27,10 @@ const toCourse = (doc: any): Course => ({
   status: doc.status,
   theme: doc.theme,
   adaptiveMode: doc.adaptiveMode !== undefined ? doc.adaptiveMode : true,
+  // ── Assessment cache fields ──
+  assessmentQuestions: doc.assessmentQuestions ?? undefined,
+  assessmentCardCount: doc.assessmentCardCount ?? undefined,
+  assessmentGeneratedAt: doc.assessmentGeneratedAt ?? undefined,
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -40,14 +44,7 @@ const toCard = (doc: any): CourseCard => {
   };
 
   if (doc.type === "info")
-    return {
-      ...base,
-      type: "info",
-      title: doc.title,
-      body: doc.body,
-      emoji: doc.emoji,
-      ...imageFields,
-    };
+    return { ...base, type: "info", title: doc.title, body: doc.body, emoji: doc.emoji, ...imageFields };
   if (doc.type === "quiz")
     return { ...base, type: "quiz", question: doc.question, options, explanation: doc.explanation };
   if (doc.type === "poll")
@@ -55,17 +52,10 @@ const toCard = (doc: any): CourseCard => {
   if (doc.type === "audio")
     return { ...base, type: "audio", title: doc.title, description: doc.body, audioDuration: doc.audioDuration ?? 0 };
   if (doc.type === "podcast")
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return { ...base, type: "podcast", title: doc.title, audioFileId: doc.audioFileId ?? null, linkUrl: doc.videoUrl ?? null } as any;
   if (doc.type === "video")
-    return {
-      ...base,
-      type: "video",
-      title: doc.title,
-      body: doc.body ?? "",
-      description: doc.body ?? "",
-      videoUrl: doc.videoUrl ?? "",
-      ...imageFields,
-    };
+    return { ...base, type: "video", title: doc.title, body: doc.body ?? "", description: doc.body ?? "", videoUrl: doc.videoUrl ?? "", ...imageFields };
 
   return { ...base, type: "info", title: doc.title ?? "Untitled", body: doc.body ?? "", emoji: "", ...imageFields };
 };
@@ -112,7 +102,7 @@ export const createCourse = async (data: Partial<Course> & { userId: string }): 
     shareId,
     status: "draft",
     theme: data.theme ?? "dark",
-    adaptiveMode: true, // default ON for new courses
+    adaptiveMode: true,
   });
   return toCourse(doc);
 };
@@ -126,7 +116,6 @@ export const saveCards = async (
     cards.map((card, idx) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const payload: any = { courseId, type: card.type, order: idx + 1 };
-
       if ("title" in card) payload.title = card.title;
       if ("body" in card) payload.body = card.body;
       if ("emoji" in card) payload.emoji = card.emoji;
@@ -136,30 +125,22 @@ export const saveCards = async (
       if ("audioDuration" in card) payload.audioDuration = card.audioDuration;
       if ("description" in card) payload.body = card.description;
       if ("videoUrl" in card) payload.videoUrl = card.videoUrl;
-
-      if ("audioFileId" in card && card.audioFileId) {
-        payload.audioFileId = card.audioFileId;
-      }
-
+      if ("audioFileId" in card && card.audioFileId) payload.audioFileId = card.audioFileId;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const c = card as any;
       if (c.imageUrl) payload.imageUrl = c.imageUrl;
       if (c.imageFileId) payload.imageFileId = c.imageFileId;
-
       return db.createDocument(DB_ID, CARDS_COL, ID.unique(), payload);
     })
   );
   await db.updateDocument(DB_ID, COURSES_COL, courseId, {
     cardCount: cards.length,
     status: "published",
+    // Naye cards add hue → cache invalidate karo
+    assessmentQuestions: null,
+    assessmentCardCount: null,
+    assessmentGeneratedAt: null,
   });
-};
-
-export const deleteCourse = async (courseId: string): Promise<boolean> => {
-  const cards = await getCourseCards(courseId);
-  await Promise.all(cards.map((card) => db.deleteDocument(DB_ID, CARDS_COL, card.id)));
-  await db.deleteDocument(DB_ID, COURSES_COL, courseId);
-  return true;
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -175,13 +156,19 @@ export const deleteCard = async (cardId: string): Promise<boolean> => {
   return true;
 };
 
+export const deleteCourse = async (courseId: string): Promise<boolean> => {
+  const cards = await getCourseCards(courseId);
+  await Promise.all(cards.map((card) => db.deleteDocument(DB_ID, CARDS_COL, card.id)));
+  await db.deleteDocument(DB_ID, COURSES_COL, courseId);
+  return true;
+};
+
 export const reorderCards = async (cards: { id: string; order: number }[]): Promise<void> => {
   await Promise.all(
     cards.map(({ id, order }) => db.updateDocument(DB_ID, CARDS_COL, id, { order }))
   );
 };
 
-// ── NEW: toggle adaptive mode for a course ──
 export const updateCourseAdaptiveMode = async (
   courseId: string,
   adaptiveMode: boolean
@@ -190,12 +177,63 @@ export const updateCourseAdaptiveMode = async (
 };
 
 // ════════════════════════════════════════════════════════════
-// NEW: ANALYTICS & SESSION TRACKING
+// ASSESSMENT QUESTION CACHE
 // ════════════════════════════════════════════════════════════
 
 /**
- * Track or update a learner session
+ * Cache se questions lo.
+ * Agar cardCount change hua hai → stale cache → null return karo (regenerate hoga)
  */
+export const getAssessmentCache = async (
+  courseId: string,
+  currentCardCount: number
+): Promise<import("@/components/Assessment").AssessmentQuestion[] | null> => {
+  try {
+    const doc = await db.getDocument(DB_ID, COURSES_COL, courseId);
+
+    const cachedCount = doc.assessmentCardCount;
+    const cachedQuestions = doc.assessmentQuestions;
+
+    // Cache valid hai? cardCount same hona chahiye
+    if (
+      cachedQuestions &&
+      cachedCount !== undefined &&
+      cachedCount === currentCardCount
+    ) {
+      return JSON.parse(cachedQuestions);
+    }
+
+    // Cache stale ya empty
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Generated questions ko DB mein store karo
+ */
+export const saveAssessmentCache = async (
+  courseId: string,
+  questions: import("@/components/Assessment").AssessmentQuestion[],
+  cardCount: number
+): Promise<void> => {
+  try {
+    await db.updateDocument(DB_ID, COURSES_COL, courseId, {
+      assessmentQuestions: JSON.stringify(questions),
+      assessmentCardCount: cardCount,
+      assessmentGeneratedAt: new Date().toISOString(),
+    });
+  } catch (e) {
+    // Non-fatal — learner ko affect mat karo
+    console.warn("Assessment cache save failed (non-fatal):", e);
+  }
+};
+
+// ════════════════════════════════════════════════════════════
+// ANALYTICS & SESSION TRACKING
+// ════════════════════════════════════════════════════════════
+
 export const trackLearnerSession = async (
   courseId: string,
   shareId: string,
@@ -204,29 +242,20 @@ export const trackLearnerSession = async (
   completed: boolean
 ): Promise<string> => {
   try {
-    // Try to find existing session
     const existing = await db.listDocuments(DB_ID, SESSIONS_COL, [
       Query.equal("sessionId", sessionId),
       Query.equal("courseId", courseId),
       Query.limit(1),
     ]);
-
     const sessionData = {
-      courseId,
-      shareId,
-      sessionId,
-      currentCard,
-      completed,
+      courseId, shareId, sessionId, currentCard, completed,
       lastViewedAt: new Date().toISOString(),
       ...(completed && { completedAt: new Date().toISOString() }),
     };
-
     if (existing.documents.length > 0) {
-      // Update existing
       await db.updateDocument(DB_ID, SESSIONS_COL, existing.documents[0].$id, sessionData);
       return existing.documents[0].$id;
     } else {
-      // Create new
       const doc = await db.createDocument(DB_ID, SESSIONS_COL, ID.unique(), sessionData);
       return doc.$id;
     }
@@ -236,52 +265,28 @@ export const trackLearnerSession = async (
   }
 };
 
-/**
- * Get analytics for a specific course
- */
 export const getCourseAnalytics = async (courseId: string) => {
   try {
-    // Get all sessions for this course
     const sessions = await db.listDocuments(DB_ID, SESSIONS_COL, [
       Query.equal("courseId", courseId),
-      Query.limit(5000), // Adjust based on expected volume
+      Query.limit(5000),
     ]);
-
-    // Calculate unique learners (unique sessionIds)
     const uniqueSessions = new Set(sessions.documents.map((s) => s.sessionId));
     const totalLearners = uniqueSessions.size;
-
-    // Calculate completion rate
     const completedSessions = sessions.documents.filter((s) => s.completed === true);
-    const completionRate = totalLearners > 0 
+    const completionRate = totalLearners > 0
       ? Math.round((completedSessions.length / totalLearners) * 100)
       : 0;
-
-    return {
-      totalLearners,
-      completedCount: completedSessions.length,
-      completionRate,
-      sessions: sessions.documents,
-    };
+    return { totalLearners, completedCount: completedSessions.length, completionRate, sessions: sessions.documents };
   } catch (error) {
     console.error("Failed to get analytics:", error);
-    return {
-      totalLearners: 0,
-      completedCount: 0,
-      completionRate: 0,
-      sessions: [],
-    };
+    return { totalLearners: 0, completedCount: 0, completionRate: 0, sessions: [] };
   }
 };
 
-/**
- * Update course analytics in the database
- * Call this periodically or after significant events
- */
 export const updateCourseAnalytics = async (courseId: string): Promise<void> => {
   try {
     const analytics = await getCourseAnalytics(courseId);
-    
     await db.updateDocument(DB_ID, COURSES_COL, courseId, {
       learnerCount: analytics.totalLearners,
       completionRate: analytics.completionRate,
@@ -291,22 +296,13 @@ export const updateCourseAnalytics = async (courseId: string): Promise<void> => 
   }
 };
 
-/**
- * Get all analytics for all user's courses
- */
 export const getAllCoursesAnalytics = async (userId: string) => {
   try {
     const courses = await getCourses(userId);
-    
     const analyticsPromises = courses.map(async (course) => {
       const analytics = await getCourseAnalytics(course.id);
-      return {
-        courseId: course.id,
-        courseTitle: course.title,
-        ...analytics,
-      };
+      return { courseId: course.id, courseTitle: course.title, ...analytics };
     });
-
     return await Promise.all(analyticsPromises);
   } catch (error) {
     console.error("Failed to get all courses analytics:", error);

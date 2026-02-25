@@ -6,8 +6,10 @@ export interface AssessmentQuestion {
   question: string;
   options: string[];
   correctIndex: number;
+  sourceCardIndex: number;   
+  sourceCardType: string;   
+  conceptTag: string;     
 }
-
 export interface CardContentSummary {
   type: string;
   title?: string;
@@ -71,8 +73,8 @@ export const generateAssessmentFromContent = async (
         contents: [
           {
             parts: [
-              {
-                text: `You are creating a knowledge assessment for a microlearning course on: "${topic}"
+              {            
+text: `You are creating a knowledge assessment for a microlearning course on: "${topic}"
 
 This course has ${totalCards} cards. Here is the complete course content:
 
@@ -83,22 +85,24 @@ Your task: Generate multiple-choice questions that COMPREHENSIVELY cover this co
 Rules:
 - Read ALL card content carefully before deciding how many questions to make
 - Generate between 3 and 20 questions — YOU decide the right number based on content depth
-- More content = more questions. A 3-card course might need 4-6 questions. A 15-card course might need 12-18 questions.
-- Every important concept, quiz answer, and key idea from the cards should be tested
+- Each question MUST be derived from a specific card — record which card index (0-based) it came from
 - Each question has exactly 4 options (A, B, C, D)
 - One clearly correct answer per question
 - Mix easy and medium difficulty
-- Questions must be DIRECTLY derived from the course content above — no generic knowledge
-- Do NOT make questions about meta-topics (like "what type of card is this")
+- Questions must be DIRECTLY derived from the course content above
+- Do NOT make questions about meta-topics
 
 Return ONLY a valid JSON array, no markdown, no explanation:
 [
   {
     "question": "...",
     "options": ["...", "...", "...", "..."],
-    "correctIndex": 0
+    "correctIndex": 0,
+    "sourceCardIndex": 0,
+    "sourceCardType": "info",
+    "conceptTag": "Short topic label (2-4 words)"
   }
-]`,
+]`
               },
             ],
           },
@@ -114,12 +118,15 @@ Return ONLY a valid JSON array, no markdown, no explanation:
   const parsed = JSON.parse(cleaned);
 
   // Sanity check — min 3 questions
-  if (!Array.isArray(parsed) || parsed.length < 3) {
-    throw new Error("Too few questions generated");
-  }
-
-  return parsed;
-};
+  return parsed.map((q: any, i: number) => ({
+  question: q.question ?? "",
+  options: q.options ?? [],
+  correctIndex: q.correctIndex ?? 0,
+  sourceCardIndex: q.sourceCardIndex ?? i % totalCards,
+  sourceCardType: q.sourceCardType ?? "info",
+  conceptTag: q.conceptTag ?? topic,
+}));
+}
 
 // Fallback: generic questions (agar cards nahi hain)
 export const generateAssessmentQuestions = async (
@@ -218,6 +225,9 @@ const Assessment = ({
             question: `What is the most important aspect of ${courseTopic}?`,
             options: ["Understanding fundamentals", "Skipping basics", "Avoiding practice", "Ignoring feedback"],
             correctIndex: 0,
+            sourceCardIndex: 0,
+            sourceCardType: "info",
+            conceptTag: courseTopic,
           },
         ]);
       }

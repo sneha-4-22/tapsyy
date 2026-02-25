@@ -458,3 +458,7 @@ select option {
 [class*="motion"] {
   transition: none !important;
 }
+/* Footer background fix
+footer {
+  background-color: var(--bg) !important;
+} */

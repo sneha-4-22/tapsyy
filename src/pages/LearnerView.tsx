@@ -131,42 +131,88 @@ const selectAdaptiveCards = (
   preAnswers: number[],
   preQuestions: AssessmentQuestion[]
 ): CourseCard[] => {
+
+  // ── High scorers: condensed interactive path ──
   if (preScore >= 90) {
     const interactive = allCards.filter(c => c.type === "quiz" || c.type === "poll" || c.type === "podcast");
     const minimal = allCards.filter(c => c.type === "info" || c.type === "video").slice(0, 2);
     const combined = [...interactive, ...minimal].sort((a, b) => a.order - b.order);
-    return combined.length >= 3 ? combined : allCards;
+    return combined.length >= 2 ? combined : allCards;
   }
 
-  const wrongIndices = preAnswers
-    .map((ans, i) => (ans !== preQuestions[i]?.correctIndex ? i : -1))
-    .filter(i => i !== -1);
+  // ── Find which questions were answered wrong ──
+  const wrongQuestions = preAnswers
+    .map((ans, i) => ans !== preQuestions[i]?.correctIndex ? preQuestions[i] : null)
+    .filter((q): q is AssessmentQuestion => q !== null);
 
-  if (wrongIndices.length === 0) return allCards;
+  // ── Perfect score under 90: show condensed course ──
+  if (wrongQuestions.length === 0) {
+    const nonInfo = allCards.filter(c => c.type !== "info");
+    return nonInfo.length >= 2 ? nonInfo : allCards.slice(0, Math.ceil(allCards.length / 2));
+  }
 
-  const wrongTopics = wrongIndices
-    .map(i => preQuestions[i]?.question?.toLowerCase() ?? "")
-    .filter(Boolean);
+  // ── Build a set of card indices that need review ──
+  // Primary: use sourceCardIndex if available (direct mapping)
+  const weakCardIndices = new Set<number>();
+  const weakConceptTags = new Set<string>();
 
-  const scored = allCards.map(card => {
-    if (card.type !== "info") return { card, score: 2 };
-    const cardText = `${card.title ?? ""} ${card.body ?? ""}`.toLowerCase();
-    const matches = wrongTopics.filter(topic => {
-      const words = topic.split(/\s+/).filter(w => w.length > 3);
-      return words.some(w => cardText.includes(w));
+  wrongQuestions.forEach(q => {
+    // Direct card mapping via sourceCardIndex
+    if (q.sourceCardIndex !== undefined && q.sourceCardIndex >= 0 && q.sourceCardIndex < allCards.length) {
+      weakCardIndices.add(q.sourceCardIndex);
+    }
+    // Also collect concept tags for fuzzy fallback
+    if (q.conceptTag) {
+      weakConceptTags.add(q.conceptTag.toLowerCase());
+    }
+    // Also collect keywords from question + correct answer for fallback
+    const correctAnswer = q.options[q.correctIndex] ?? "";
+    const combined = `${q.question} ${correctAnswer}`.toLowerCase();
+    const keywords = combined.split(/\s+/).filter(w => w.length > 3);
+    keywords.forEach(kw => weakConceptTags.add(kw));
+  });
+
+  // ── Score every card ──
+  const scored = allCards.map((card, idx) => {
+    // Direct hit: this card was directly mapped to a wrong question
+    if (weakCardIndices.has(idx)) {
+      return { card, score: 4 };
+    }
+
+    // Always include interactive cards (quiz, poll, podcast) as reinforcement
+    if (card.type === "quiz" || card.type === "poll" || card.type === "podcast") {
+      return { card, score: 2 };
+    }
+
+    // Fuzzy match on card text vs weak concept tags / keywords
+    const cardText = `${(card as any).title ?? ""} ${(card as any).body ?? ""} ${(card as any).question ?? ""}`.toLowerCase();
+
+    let matchScore = 0;
+    weakConceptTags.forEach(tag => {
+      if (cardText.includes(tag)) matchScore++;
     });
-    if (matches.length > 0) return { card, score: 3 };
+
+    if (matchScore >= 3) return { card, score: 3 };
+    if (matchScore >= 1) return { card, score: 2 };
     return { card, score: 1 };
   });
 
-  const highRelevance = scored.filter(s => s.score >= 2).map(s => s.card);
-  const lowRelevance = scored.filter(s => s.score === 1).map(s => s.card);
+  // ── Select: score >= 2 first, pad with score 1 if needed ──
+  const relevant = scored
+    .filter(s => s.score >= 2)
+    .sort((a, b) => b.score - a.score)
+    .map(s => s.card);
 
-  let selected = highRelevance;
+  const irrelevant = scored
+    .filter(s => s.score === 1)
+    .map(s => s.card);
+
+  let selected = relevant;
   if (selected.length < 3) {
-    selected = [...selected, ...lowRelevance.slice(0, 3 - selected.length)];
+    selected = [...selected, ...irrelevant.slice(0, 3 - selected.length)];
   }
 
+  // ── Restore original card order ──
   const selectedIds = new Set(selected.map(c => c.id));
   return allCards.filter(c => selectedIds.has(c.id));
 };
@@ -490,7 +536,7 @@ const LearnerView = () => {
       saveAssessmentCache(course.id, questions, allCards.length);
     }
 
-    const isAdaptive = course?.adaptiveMode !== false;
+    const isAdaptive = course?.adaptiveMode === true;
     let selected: CourseCard[];
     if (!isAdaptive) {
       selected = allCards;

@@ -125,25 +125,47 @@ const generatePodcastScript = async (
   const data = await gemini("gemini-2.5-flash", {
     contents: [{
       parts: [{
-        text: `Create a casual, engaging ~90-second podcast conversation about: "${topic}"
+        text: `Create a casual, engaging 90-second podcast conversation about: "${topic}"
 
-Rules:
-- 2 speakers: Host (enthusiastic questioner) and Guest (knowledgeable expert)
-- 6-8 exchanges total, each 1-2 sentences MAX — keep it punchy
-- Conversational tone, natural flow, no filler words
-- End with a single clear takeaway from Guest
+STRICT RULES:
+- 2 speakers: Host and Guest
+- Exactly 10 exchanges (5 host, 5 guest alternating), start with host
+- Each 1-2 sentences MAX — keep it punchy . Natural sentences. No apostrophes. No quotes inside text.
+- No contractions (use "do not" not "don't", "it is" not "it's")
+- No special characters inside text values
 
-Return ONLY a JSON array — no markdown, no explanation:
+Return ONLY raw JSON array, zero markdown:
 [{"speaker":"host","text":"..."},{"speaker":"guest","text":"..."}]`,
       }],
     }],
-    generationConfig: { temperature: 0.85, maxOutputTokens: 2048 },
+    generationConfig: { 
+      temperature: 0.75,  // thoda kam karo stability ke liye
+      maxOutputTokens: 2048,  // kam tokens = cleaner output
+    },
   });
+  
   const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  const lines = JSON.parse(raw.replace(/```json\n?|```\n?/g, "").trim());
+  
+  // Robust cleaning
+  const cleaned = raw
+    .replace(/```json\n?|```\n?/g, "")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ") // control chars remove
+    .trim();
+  
+  // Safe parse with fallback
+  let lines;
+  try {
+    lines = JSON.parse(cleaned);
+  } catch {
+    // Agar JSON broken hai toh regex se extract karo
+    const matches = [...cleaned.matchAll(/\{"speaker":"(host|guest)","text":"([^"]+)"\}/g)];
+    if (matches.length === 0) throw new Error("Could not parse podcast script");
+    lines = matches.map(m => ({ speaker: m[1] as "host" | "guest", text: m[2] }));
+  }
+  
   return { lines, tokens: extractTokens(data) };
 };
-
 // ─── Generate + upload podcast audio ──────────────────────────
 const generateAndSavePodcastAudio = async (
   topic: string,

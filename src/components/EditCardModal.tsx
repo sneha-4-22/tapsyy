@@ -1,4 +1,4 @@
-// components/EditCardModal.tsx
+
 import { useState, useRef } from "react";
 import { motion } from "framer-motion";
 import { Save, X, ImagePlus, Loader2, Trash2, Link, ExternalLink } from "lucide-react";
@@ -7,7 +7,6 @@ import { Client, Storage, ID } from "appwrite";
 import { toast } from "@/hooks/use-toast";
 import type { CourseCard } from "@/types";
 
-// ─── Appwrite Storage ─────────────────────────────────────────
 const client = new Client()
   .setEndpoint(import.meta.env.VITE_APPWRITE_ENDPOINT)
   .setProject(import.meta.env.VITE_APPWRITE_PROJECT_ID);
@@ -15,7 +14,6 @@ const client = new Client()
 const storage = new Storage(client);
 const BUCKET_ID = import.meta.env.VITE_APPWRITE_AUDIO_BUCKET_ID;
 
-// ─── Upload image to Appwrite Storage ────────────────────────
 const uploadImage = async (file: File): Promise<{ fileId: string; url: string } | null> => {
   try {
     const result = await storage.createFile(BUCKET_ID, ID.unique(), file);
@@ -27,7 +25,6 @@ const uploadImage = async (file: File): Promise<{ fileId: string; url: string } 
   }
 };
 
-// ─── Delete image from Storage ────────────────────────────────
 const deleteImage = async (fileId: string): Promise<void> => {
   try {
     await storage.deleteFile(BUCKET_ID, fileId);
@@ -36,7 +33,6 @@ const deleteImage = async (fileId: string): Promise<void> => {
   }
 };
 
-// ─── ImageUploader sub-component ─────────────────────────────
 const ImageUploader = ({
   currentImageUrl,
   currentImageFileId,
@@ -66,7 +62,6 @@ const ImageUploader = ({
 
     setUploading(true);
 
-    // Delete old image first if exists
     if (currentImageFileId) {
       await deleteImage(currentImageFileId);
     }
@@ -81,7 +76,6 @@ const ImageUploader = ({
       toast({ title: "Upload failed", description: "Please try again", variant: "destructive" });
     }
 
-    // Reset input so same file can be re-selected
     e.target.value = "";
   };
 
@@ -148,7 +142,6 @@ const ImageUploader = ({
   );
 };
 
-// ─── EditCardModal ────────────────────────────────────────────
 export const EditCardModal = ({
   card,
   onSave,
@@ -181,7 +174,6 @@ export const EditCardModal = ({
       : []
   );
 
-  // ── Image state — seeded from existing card data ────────────
   const [imageUrl, setImageUrl] = useState<string | undefined>(
     (card as unknown as { imageUrl?: string }).imageUrl
   );
@@ -192,7 +184,6 @@ export const EditCardModal = ({
     card.type === "podcast" ? ((card as any).linkUrl ?? (card as any).videoUrl ?? "") : ""
   );
 
-  // ── Save handler ────────────────────────────────────────────
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -202,7 +193,6 @@ export const EditCardModal = ({
         update.title = title;
         update.body = body;
         update.emoji = emoji;
-        // Always write image fields — null clears them in DB
         update.imageUrl = imageUrl ?? null;
         update.imageFileId = imageFileId ?? null;
       }
@@ -211,7 +201,6 @@ export const EditCardModal = ({
         update.title = title;
         update.videoUrl = videoUrl;
         update.body = body;
-        // Always write image fields — null clears them in DB
         update.imageUrl = imageUrl ?? null;
         update.imageFileId = imageFileId ?? null;
       }
@@ -236,7 +225,6 @@ export const EditCardModal = ({
     }
   };
 
-  // ── Remove image — deletes from Storage + clears state ──────
   const handleImageRemove = async () => {
     if (imageFileId) await deleteImage(imageFileId);
     setImageUrl(undefined);
@@ -251,7 +239,6 @@ export const EditCardModal = ({
         exit={{ opacity: 0, scale: 0.92, y: 20 }}
         className="glass-card p-6 w-full max-w-lg max-h-[88vh] overflow-y-auto relative"
       >
-        {/* Close button */}
         <button
           onClick={onClose}
           className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
@@ -259,7 +246,6 @@ export const EditCardModal = ({
           <X className="w-5 h-5" />
         </button>
 
-        {/* Header */}
         <div className="flex items-center gap-2 mb-5">
           <span className="text-[10px] uppercase tracking-wider bg-white/[0.06] px-2 py-1 rounded-md text-muted-foreground">
             {card.type}
@@ -267,7 +253,6 @@ export const EditCardModal = ({
           <h2 className="font-heading font-bold text-lg">Edit Card</h2>
         </div>
 
-        {/* ── INFO ──────────────────────────────────────────── */}
         {card.type === "info" && (
           <div className="space-y-4">
             <div>
@@ -309,7 +294,6 @@ export const EditCardModal = ({
           </div>
         )}
 
-        {/* ── VIDEO ─────────────────────────────────────────── */}
         {card.type === "video" && (
           <div className="space-y-4">
             <div>
@@ -356,7 +340,6 @@ export const EditCardModal = ({
           </div>
         )}
 
-        {/* ── PODCAST ───────────────────────────────────────── */}
         {card.type === "podcast" && (
           <div className="space-y-4">
             <div>
@@ -395,7 +378,6 @@ export const EditCardModal = ({
           </div>
         )}
 
-        {/* ── QUIZ ──────────────────────────────────────────── */}
         {card.type === "quiz" && (
           <div className="space-y-4">
             <div>
@@ -449,7 +431,6 @@ export const EditCardModal = ({
           </div>
         )}
 
-        {/* ── POLL ──────────────────────────────────────────── */}
         {card.type === "poll" && (
           <div className="space-y-4">
             <div>
@@ -481,8 +462,6 @@ export const EditCardModal = ({
             </div>
           </div>
         )}
-
-        {/* ── Footer buttons ─────────────────────────────────── */}
         <div className="flex gap-3 mt-6">
           <button
             onClick={onClose}

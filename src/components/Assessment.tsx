@@ -25,23 +25,17 @@ interface AssessmentProps {
   type: "pre" | "post";
   preScore?: number;
   onComplete: (score: number, answers: number[], questions: AssessmentQuestion[]) => void;
-  cachedQuestions?: AssessmentQuestion[]; // post-assessment mein same questions reuse
+  cachedQuestions?: AssessmentQuestion[]; 
   courseCards?: CardContentSummary[];
 }
 
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 
-// ══════════════════════════════════════════════════════════════
-// MAIN GENERATION FUNCTION
-//
-// AI khud decide karta hai kitne questions banane hain —
-// content padhke. Min 3, Max 20. Quality > quantity.
-// ══════════════════════════════════════════════════════════════
 export const generateAssessmentFromContent = async (
   topic: string,
   courseCards: CardContentSummary[]
 ): Promise<AssessmentQuestion[]> => {
-  // Saare cards ka content extract karo
+
   const contentParts: string[] = [];
 
   courseCards.forEach((card, idx) => {
@@ -117,7 +111,6 @@ Return ONLY a valid JSON array, no markdown, no explanation:
   const cleaned = raw.replace(/```json\n?|```\n?/g, "").trim();
   const parsed = JSON.parse(cleaned);
 
-  // Sanity check — min 3 questions
   return parsed.map((q: any, i: number) => ({
   question: q.question ?? "",
   options: q.options ?? [],
@@ -128,7 +121,6 @@ Return ONLY a valid JSON array, no markdown, no explanation:
 }));
 }
 
-// Fallback: generic questions (agar cards nahi hain)
 export const generateAssessmentQuestions = async (
   topic: string
 ): Promise<AssessmentQuestion[]> => {
@@ -164,7 +156,6 @@ Return ONLY valid JSON array:
   return JSON.parse(raw.replace(/```json\n?|```\n?/g, "").trim());
 };
 
-// ─── Score Ring ───────────────────────────────────────────────
 const ScoreRing = ({ score, size = 80 }: { score: number; size?: number }) => {
   const r = (size - 10) / 2;
   const circ = 2 * Math.PI * r;
@@ -184,7 +175,6 @@ const ScoreRing = ({ score, size = 80 }: { score: number; size?: number }) => {
   );
 };
 
-// ─── Main Assessment Component ────────────────────────────────
 const Assessment = ({
   courseTitle,
   courseTopic,
@@ -207,19 +197,15 @@ const Assessment = ({
       setLoading(true);
       try {
         if (cachedQuestions && cachedQuestions.length > 0) {
-          // Post-assessment ya already cached — direct use karo, no AI call
           setQuestions(cachedQuestions);
         } else if (courseCards && courseCards.length > 0) {
-          // AI se generate karo (content-based, AI decides count)
           const qs = await generateAssessmentFromContent(courseTopic, courseCards);
           setQuestions(qs);
         } else {
-          // Fallback
           const qs = await generateAssessmentQuestions(courseTopic);
           setQuestions(qs);
         }
       } catch {
-        // Last resort fallback
         setQuestions([
           {
             question: `What is the most important aspect of ${courseTopic}?`,
@@ -254,7 +240,6 @@ const Assessment = ({
     }, 350);
   };
 
-  // ── Loading ──────────────────────────────────────────────────
   if (loading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 py-12">
@@ -285,12 +270,10 @@ const Assessment = ({
     );
   }
 
-  // ── Results ──────────────────────────────────────────────────
   if (showResult) {
     const correct = selectedAnswers.filter((ans, i) => ans === questions[i].correctIndex).length;
     const scoreColor = finalScore >= 80 ? "text-emerald-400" : finalScore >= 50 ? "text-amber-400" : "text-red-400";
 
-    // PRE: score mat batao, sirf "done" batao
     if (type === "pre") {
       return (
         <motion.div
@@ -330,7 +313,6 @@ const Assessment = ({
       );
     }
 
-    // POST: score + comparison + question review
     return (
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
@@ -413,7 +395,6 @@ const Assessment = ({
     );
   }
 
-  // ── Question Screen ───────────────────────────────────────────
   const q = questions[current];
   const progress = (current / questions.length) * 100;
 

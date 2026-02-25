@@ -13,6 +13,7 @@ export interface Course {
   createdAt: string;
   status: "draft" | "published";
   theme: string;
+  adaptiveMode?: boolean; // NEW: true = adaptive learning ON, false = full course shown as-is
 }
 
 // Card types

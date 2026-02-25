@@ -26,6 +26,7 @@ const toCourse = (doc: any): Course => ({
   createdAt: doc.$createdAt,
   status: doc.status,
   theme: doc.theme,
+  adaptiveMode: doc.adaptiveMode !== undefined ? doc.adaptiveMode : true,
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -111,6 +112,7 @@ export const createCourse = async (data: Partial<Course> & { userId: string }): 
     shareId,
     status: "draft",
     theme: data.theme ?? "dark",
+    adaptiveMode: true, // default ON for new courses
   });
   return toCourse(doc);
 };
@@ -177,6 +179,14 @@ export const reorderCards = async (cards: { id: string; order: number }[]): Prom
   await Promise.all(
     cards.map(({ id, order }) => db.updateDocument(DB_ID, CARDS_COL, id, { order }))
   );
+};
+
+// ── NEW: toggle adaptive mode for a course ──
+export const updateCourseAdaptiveMode = async (
+  courseId: string,
+  adaptiveMode: boolean
+): Promise<void> => {
+  await db.updateDocument(DB_ID, COURSES_COL, courseId, { adaptiveMode });
 };
 
 // ════════════════════════════════════════════════════════════

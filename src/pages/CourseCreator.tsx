@@ -484,7 +484,7 @@ const CourseCreator = () => {
           <h1 style={{ fontFamily: "var(--font-heading)", fontWeight: 700, fontSize: "15px", color: "var(--fg)", margin: 0 }}>
             AI Course Builder
           </h1>
-          <p style={{ fontSize: "10px", color: "var(--fg-muted)", margin: 0 }}>Powered by Gemini</p>
+         {/* <p style={{ fontSize: "10px", color: "var(--fg-muted)", margin: 0 }}>Powered by Gemini</p> */}
         </div>
         <div style={{
           marginLeft: "auto", display: "flex", alignItems: "center", gap: "6px",

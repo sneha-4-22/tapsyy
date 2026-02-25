@@ -126,10 +126,74 @@ const trackByEmail = async (
   }
 };
 
-const getAdaptiveCardCount = (totalCards: number, preScore: number): number => {
-  if (preScore >= 80) return Math.max(3, Math.ceil(totalCards * 0.4));
-  if (preScore >= 60) return Math.max(5, Math.ceil(totalCards * 0.65));
-  return totalCards;
+// ══════════════════════════════════════════════════════════════
+// ADAPTIVE CARD SELECTION LOGIC
+//
+// adaptiveMode ON  → select cards based on what learner got WRONG
+//                    in pre-assessment (show only relevant content)
+// adaptiveMode OFF → show ALL cards exactly as created (no changes)
+// ══════════════════════════════════════════════════════════════
+const selectAdaptiveCards = (
+  allCards: CourseCard[],
+  preScore: number,
+  preAnswers: number[],
+  preQuestions: AssessmentQuestion[]
+): CourseCard[] => {
+  // If learner aced it (>= 90%), show minimal cards
+  if (preScore >= 90) {
+    // Just quizzes and polls — things that need interaction, skip pure info
+    const interactive = allCards.filter(c => c.type === "quiz" || c.type === "poll" || c.type === "podcast");
+    const minimal = allCards.filter(c => c.type === "info" || c.type === "video").slice(0, 2);
+    const combined = [...interactive, ...minimal].sort((a, b) => a.order - b.order);
+    return combined.length >= 3 ? combined : allCards; // fallback if too few
+  }
+
+  // Find which question indices were answered WRONG
+  const wrongIndices = preAnswers
+    .map((ans, i) => (ans !== preQuestions[i]?.correctIndex ? i : -1))
+    .filter(i => i !== -1);
+
+  if (wrongIndices.length === 0) {
+    // Everything correct but score < 90 — show all cards
+    return allCards;
+  }
+
+  // Map wrong questions to relevant card topics
+  // Strategy: keep ALL non-info cards (quizzes, polls, videos, podcasts)
+  // + only info cards that relate to wrong question topics
+  const wrongTopics = wrongIndices
+    .map(i => preQuestions[i]?.question?.toLowerCase() ?? "")
+    .filter(Boolean);
+
+  const scored = allCards.map(card => {
+    // Always include non-info types (they are interactive / video)
+    if (card.type !== "info") return { card, score: 2 };
+
+    // For info cards: check if title/body matches any wrong topic keywords
+    const cardText = `${card.title ?? ""} ${card.body ?? ""}`.toLowerCase();
+    const matches = wrongTopics.filter(topic => {
+      // Extract key words from wrong question (3+ char words)
+      const words = topic.split(/\s+/).filter(w => w.length > 3);
+      return words.some(w => cardText.includes(w));
+    });
+
+    if (matches.length > 0) return { card, score: 3 }; // highly relevant
+    return { card, score: 1 }; // low relevance, might skip
+  });
+
+  // Keep cards with score >= 2, plus at least 1 low-score card as context
+  const highRelevance = scored.filter(s => s.score >= 2).map(s => s.card);
+  const lowRelevance = scored.filter(s => s.score === 1).map(s => s.card);
+
+  // Always show at least 3 cards; add low-relevance ones if needed
+  let selected = highRelevance;
+  if (selected.length < 3) {
+    selected = [...selected, ...lowRelevance.slice(0, 3 - selected.length)];
+  }
+
+  // Maintain original order
+  const selectedIds = new Set(selected.map(c => c.id));
+  return allCards.filter(c => selectedIds.has(c.id));
 };
 
 const LearningCurveReport = ({
@@ -293,8 +357,11 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
           </div>
           <div className="w-px h-8" style={{ background: "var(--border)" }} />
           <div className="text-center">
-            <p className="text-xl font-bold font-heading">🧠</p>
-            <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">Adaptive</p>
+            {/* Show adaptive badge only if adaptive mode is ON */}
+            <p className="text-xl font-bold font-heading">{course.adaptiveMode ? "🧠" : "📋"}</p>
+            <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-bold">
+              {course.adaptiveMode ? "Adaptive" : "Full Course"}
+            </p>
           </div>
         </div>
         <div className="space-y-6">
@@ -328,7 +395,7 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
           </motion.button>
         </div>
         <p className="text-[10px] text-muted-foreground text-center mt-8 uppercase tracking-widest font-bold opacity-40">
-          Secure · Adaptive · Progress Saved
+          Secure · {course.adaptiveMode ? "Adaptive" : "Full"} · Progress Saved
         </p>
       </motion.div>
     </div>
@@ -453,18 +520,24 @@ const LearnerView = () => {
     setPreScore(score);
     setPreAnswers(answers);
     setPreQuestions(questions);
-    const count = getAdaptiveCardCount(allCards.length, score);
+
+    // ══════════════════════════════════════════════════════
+    // KEY LOGIC: adaptiveMode check
+    //
+    // OFF → show ALL cards exactly as creator made them
+    // ON  → select only relevant cards based on wrong answers
+    // ══════════════════════════════════════════════════════
+    const isAdaptive = course?.adaptiveMode !== false; // default true
+
     let selected: CourseCard[];
-    if (score >= 80) {
-      const prioritized = [
-        ...allCards.filter((c) => c.type === "quiz" || c.type === "poll" || c.type === "podcast"),
-        ...allCards.filter((c) => c.type === "info" || c.type === "video"),
-      ];
-      selected = prioritized.slice(0, count);
-      selected.sort((a, b) => a.order - b.order);
+    if (!isAdaptive) {
+      // FULL COURSE — no adaptation, show everything in original order
+      selected = allCards;
     } else {
-      selected = allCards.slice(0, count);
+      // ADAPTIVE — select cards based on pre-assessment performance
+      selected = selectAdaptiveCards(allCards, score, answers, questions);
     }
+
     setAdaptiveCards(selected);
     setCurrent(0);
     setPhase("learning");
@@ -815,7 +888,10 @@ const LearnerView = () => {
             <h1 className="text-sm font-bold truncate max-w-[120px] sm:max-w-[200px]">{course.title}</h1>
             <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold">
               Card {Math.min(current + 1, adaptiveCards.length)} of {adaptiveCards.length}
-              {adaptiveCards.length < allCards.length && <span className="text-primary ml-1">· Adaptive</span>}
+              {/* Show adaptive badge only when adaptive mode is ON and cards were reduced */}
+              {course.adaptiveMode && adaptiveCards.length < allCards.length && (
+                <span className="text-primary ml-1">· Adaptive</span>
+              )}
             </p>
           </div>
         </div>

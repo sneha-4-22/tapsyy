@@ -6,10 +6,10 @@ import {
   FileText, HelpCircle, BarChart3, Mic, Video,
   ChevronLeft, ChevronRight, X, BarChart2,
   Users, TrendingUp, CheckCircle2, Filter, ChevronDown,
-  Brain, Award,
+  Brain, Award, Zap,
 } from "lucide-react";
 import { Client, Databases, ID, Query } from "appwrite";
-import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards } from "@/services/courseService";
+import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards, updateCourseAdaptiveMode } from "@/services/courseService";
 import type { Course, CourseCard } from "@/types";
 import { toast } from "@/hooks/use-toast";
 import EditCardModal from "@/components/EditCardModal";
@@ -449,11 +449,21 @@ const CourseEditor = () => {
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState("all");
 
+  // ── NEW: local adaptive toggle state (synced from course) ──
+  const [adaptiveMode, setAdaptiveMode] = useState<boolean>(true);
+  const [adaptiveToggling, setAdaptiveToggling] = useState(false);
+
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (id) {
-      getCourse(id).then(c => c && setCourse(c));
+      getCourse(id).then(c => {
+        if (c) {
+          setCourse(c);
+          // Sync adaptive mode from DB
+          setAdaptiveMode(c.adaptiveMode !== undefined ? c.adaptiveMode : true);
+        }
+      });
       getCourseCards(id).then(setCards);
     }
   }, [id]);
@@ -476,6 +486,29 @@ const CourseEditor = () => {
     (els[idx] as HTMLElement)?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
     setActiveIdx(idx);
   }, []);
+
+  // ── NEW: handle adaptive toggle ──
+  const handleAdaptiveToggle = async () => {
+    if (!id || adaptiveToggling) return;
+    const newVal = !adaptiveMode;
+    setAdaptiveToggling(true);
+    setAdaptiveMode(newVal); // optimistic update
+    try {
+      await updateCourseAdaptiveMode(id, newVal);
+      setCourse(prev => prev ? { ...prev, adaptiveMode: newVal } : prev);
+      toast({
+        title: newVal ? "Adaptive Learning ON 🧠" : "Adaptive Learning OFF",
+        description: newVal
+          ? "Course will adapt based on pre-assessment results."
+          : "Learners will see the full course as-is.",
+      });
+    } catch {
+      setAdaptiveMode(!newVal); // revert on error
+      toast({ title: "Failed to update", variant: "destructive" });
+    } finally {
+      setAdaptiveToggling(false);
+    }
+  };
 
   const shareUrl = `${window.location.origin}/learn/${course?.shareId || ""}`;
   const handleCopyLink = () => { navigator.clipboard.writeText(shareUrl); setCopied(true); setTimeout(() => setCopied(false), 2000); toast({ title: "Link copied! 🎉" }); };
@@ -666,6 +699,26 @@ const CourseEditor = () => {
           <span className="text-xs text-muted-foreground bg-white/[0.04] px-2 py-0.5 rounded-md">{cards.length} cards</span>
         </div>
         <div className="flex items-center gap-2">
+
+          {/* ── NEW: Adaptive Mode Toggle ── */}
+          <button
+            onClick={handleAdaptiveToggle}
+            disabled={adaptiveToggling}
+            title={adaptiveMode ? "Adaptive ON: course adapts based on pre-assessment" : "Adaptive OFF: full course shown as-is"}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm transition-all border ${
+              adaptiveMode
+                ? "bg-secondary/15 text-secondary border-secondary/30 hover:bg-secondary/20"
+                : "text-muted-foreground border-white/[0.08] hover:text-foreground hover:bg-white/[0.04]"
+            } ${adaptiveToggling ? "opacity-50 cursor-not-allowed" : ""}`}
+          >
+            <Zap className={`w-4 h-4 ${adaptiveMode ? "fill-secondary" : ""}`} />
+            <span className="hidden sm:inline font-medium">Adaptive</span>
+            {/* pill toggle */}
+            <div className={`relative w-7 h-3.5 rounded-full transition-colors ${adaptiveMode ? "bg-secondary" : "bg-white/[0.15]"}`}>
+              <div className={`absolute top-0.5 w-2.5 h-2.5 rounded-full bg-white transition-transform ${adaptiveMode ? "translate-x-3.5" : "translate-x-0.5"}`} />
+            </div>
+          </button>
+
           <button
             onClick={() => setAnalyticsOpen(v => !v)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm transition-all ${analyticsOpen ? "bg-primary/15 text-primary border border-primary/30" : "text-muted-foreground hover:text-foreground hover:bg-white/[0.04]"}`}
@@ -785,6 +838,11 @@ const CourseEditor = () => {
                 <div className="glass-card p-3 flex-1 text-center"><p className="font-heading font-bold text-lg text-primary">{cards.length}</p><p className="text-xs text-muted-foreground">Cards</p></div>
                 <div className="glass-card p-3 flex-1 text-center"><p className="font-heading font-bold text-lg text-secondary">{cards.filter(c => c.type === "quiz").length}</p><p className="text-xs text-muted-foreground">Quizzes</p></div>
                 <div className="glass-card p-3 flex-1 text-center"><p className="font-heading font-bold text-lg">~{cards.length * 2}m</p><p className="text-xs text-muted-foreground">Est. time</p></div>
+              </div>
+              {/* ── Show adaptive mode status in share modal ── */}
+              <div className={`flex items-center gap-2 mb-4 px-3 py-2 rounded-xl border text-xs ${adaptiveMode ? "border-secondary/20 bg-secondary/5 text-secondary" : "border-white/10 bg-white/5 text-muted-foreground"}`}>
+                <Zap className={`w-3.5 h-3.5 ${adaptiveMode ? "fill-secondary" : ""}`} />
+                {adaptiveMode ? "Adaptive learning is ON — course will personalize for each learner" : "Adaptive learning is OFF — all learners see the full course"}
               </div>
               <div className="flex gap-2">
                 <div className="flex-1 glass-input text-xs text-muted-foreground truncate py-3 px-3 rounded-xl">{shareUrl}</div>

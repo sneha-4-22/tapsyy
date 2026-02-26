@@ -1,196 +1,178 @@
-
 import type { CardContentSummary } from "@/components/Assessment";
 
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
-const BASE = "https://generativelanguage.googleapis.com/v1beta";
-
-export interface SimulationChoice {
-  text: string;
-  isOptimal: boolean;
-  consequence: string;
-}
-
-export interface SimulationStep {
-  situation: string;
-  choices: SimulationChoice[];
-}
 
 export interface SimulationScenario {
   title: string;
   context: string;
-  steps: SimulationStep[];
+  scenario: string;      
+  openingQuestion: string; 
+  totalQuestions: number; 
 }
 
 export interface SimulationResponse {
-  stepIndex: number;
-  scenarioTitle: string;
-  choiceText: string;
-  wasOptimal: boolean;
-  consequence: string;
+  questionIndex: number;
+  questionText: string;
+  questionType: "opening" | "followup";
+  learnerResponse: string;
+  timestamp: string;
 }
 
-const extractTokens = (data: any): number =>
-  (data?.usageMetadata?.promptTokenCount ?? 0) +
-  (data?.usageMetadata?.candidatesTokenCount ?? 0);
+const buildContentSummary = (courseCards: CardContentSummary[]): string =>
+  courseCards
+    .slice(0, 8)
+    .map((card, idx) => {
+      if (card.type === "info" && card.title)
+        return `[Card ${idx + 1}] "${card.title}": ${card.body ?? ""}`;
+      if (card.type === "quiz" && card.question) {
+        const correct = card.options?.find((o: any) => o.isCorrect)?.text ?? "";
+        return `[Card ${idx + 1} - Concept] Q: "${card.question}" → A: "${correct}"`;
+      }
+      if (card.type === "video" && card.title)
+        return `[Card ${idx + 1} - Video] "${card.title}": ${card.body ?? ""}`;
+      return null;
+    })
+    .filter(Boolean)
+    .join("\n\n");
 
-const getFallbackScenario = (topic: string): SimulationScenario => ({
-  title: `Real-World ${topic} Challenge`,
-  context: `You are a professional dealing with a real-world ${topic} situation. Every decision you make will have consequences. Choose wisely.`,
-  steps: [
+const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
+const BASE = "https://generativelanguage.googleapis.com/v1beta";
+
+const callGemini = async (prompt: string, maxTokens = 800): Promise<string> => {
+  const res = await fetch(
+    `${BASE}/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
     {
-      situation: `You've been asked to apply your ${topic} knowledge in a high-stakes situation. Your team is looking to you for guidance. What's your first move?`,
-      choices: [
-        { text: "Assess the situation carefully before acting", isOptimal: true, consequence: "Your careful assessment reveals key insights that help the team move forward confidently." },
-        { text: "Act immediately without gathering information", isOptimal: false, consequence: "Rushing in without information causes confusion and wastes valuable time." },
-        { text: "Delegate everything to someone else", isOptimal: false, consequence: "Avoiding responsibility damages your credibility with the team." },
-      ],
-    },
-    {
-      situation: `A key stakeholder challenges your approach to ${topic}. They want a different strategy. How do you respond?`,
-      choices: [
-        { text: "Listen to their concerns and find common ground", isOptimal: true, consequence: "By finding common ground, you build trust and strengthen the overall strategy." },
-        { text: "Dismiss their concerns and push forward", isOptimal: false, consequence: "Ignoring stakeholder concerns creates resistance and slows progress." },
-        { text: "Agree with everything they say to avoid conflict", isOptimal: false, consequence: "Being too agreeable leads to a weak strategy that satisfies no one." },
-      ],
-    },
-    {
-      situation: `Halfway through, you discover a critical gap in the ${topic} plan. Time is limited. What do you do?`,
-      choices: [
-        { text: "Communicate the issue transparently and propose solutions", isOptimal: true, consequence: "Transparency builds trust. Your solutions are well-received and the gap is addressed." },
-        { text: "Hide the issue and hope it resolves itself", isOptimal: false, consequence: "The hidden issue escalates into a major problem that is much harder to fix later." },
-        { text: "Blame the team for the gap", isOptimal: false, consequence: "Blame damages team morale and distracts everyone from solving the real problem." },
-      ],
-    },
-    {
-      situation: `You need to present your ${topic} results to leadership. What approach do you take?`,
-      choices: [
-        { text: "Focus on outcomes, learnings, and next steps", isOptimal: true, consequence: "Leadership appreciates the clear, outcome-focused presentation. You earn their confidence." },
-        { text: "Present only the positives and hide challenges", isOptimal: false, consequence: "Leadership sees through the incomplete picture and loses trust in your reporting." },
-        { text: "Present raw data without any interpretation", isOptimal: false, consequence: "Without context, the data confuses leadership and raises more questions than answers." },
-      ],
-    },
-    {
-      situation: `After the project, a team member asks for feedback on their ${topic} skills. What do you do?`,
-      choices: [
-        { text: "Give honest, specific, and constructive feedback", isOptimal: true, consequence: "Your specific feedback helps them grow meaningfully. They thank you for your honesty." },
-        { text: "Give only generic praise to be nice", isOptimal: false, consequence: "Vague praise gives them nothing to improve on. They repeat the same mistakes." },
-        { text: "Avoid the conversation entirely", isOptimal: false, consequence: "Avoiding feedback signals you don't care about their development. Trust erodes." },
-      ],
-    },
-  ],
-});
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: maxTokens,
+        },
+      }),
+    }
+  );
+  if (!res.ok) throw new Error(`Gemini API error: ${res.status}`);
+  const data = await res.json();
+  return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+};
+
 
 export const generateSimulation = async (
   topic: string,
   courseCards: CardContentSummary[]
-): Promise<{ scenario: SimulationScenario; tokens: number }> => {
+): Promise<{ scenario: SimulationScenario }> => {
+  const contentSummary = buildContentSummary(courseCards);
 
-  // Build content summary from course cards
-  const contentParts: string[] = [];
-  courseCards.forEach((card, idx) => {
-    if (card.type === "info" && card.title) {
-      contentParts.push(`[Card ${idx + 1}] "${card.title}": ${card.body ?? ""}`);
-    } else if (card.type === "quiz" && card.question) {
-      const correct = card.options?.find((o) => o.isCorrect)?.text ?? "";
-      contentParts.push(`[Card ${idx + 1} - Key concept] Q: "${card.question}" → Answer: "${correct}"`);
-    } else if (card.type === "video" && card.title) {
-      contentParts.push(`[Card ${idx + 1} - Video] "${card.title}": ${card.body ?? ""}`);
-    }
-  });
+  const prompt = `You are designing a real-world simulation scenario for a microlearning course on: "${topic}"
 
-  const contentSummary = contentParts.slice(0, 8).join("\n\n"); // max 8 cards for context
-
-  const prompt = `You are creating a realistic workplace simulation for a microlearning course on: "${topic}"
-
-Here is the course content that was taught:
+Course content:
 ${contentSummary}
 
-Create a branching scenario simulation with EXACTLY 5 decision points that tests real-world application of "${topic}".
+Create ONE rich, ambiguous professional scenario that:
+- Has NO single correct answer — it tests judgment, values, and applied thinking
+- Is directly rooted in "${topic}" and the course content above
+- Feels like a genuine, high-stakes situation a professional would face
+- Is detailed enough to spark real reflection (100–160 words)
 
-RULES:
-- The scenario must be directly related to "${topic}" and the course content above
-- Each step must present a realistic workplace situation
-- Each step must have EXACTLY 3 choices: 1 optimal, 2 suboptimal
-- Consequences must be specific and realistic (not generic)
-- Steps must flow logically — each situation builds on the previous
-- Write in second person ("You are...", "Your client...")
-- Keep each situation under 60 words
-- Keep each choice under 15 words
-- Keep each consequence under 30 words
-- No asterisks, no markdown formatting inside text values
+Also decide how many follow-up questions this scenario deserves (3 to 6) based on how layered and complex it is. A nuanced ethical dilemma warrants more; a focused operational challenge fewer.
 
 Return ONLY valid JSON, no markdown, no explanation:
 {
-  "title": "Short scenario title (5-8 words)",
-  "context": "One sentence background setup for the scenario",
-  "steps": [
-    {
-      "situation": "What is happening right now that requires a decision",
-      "choices": [
-        { "text": "Choice option text", "isOptimal": true, "consequence": "What happened as a result" },
-        { "text": "Choice option text", "isOptimal": false, "consequence": "What happened as a result" },
-        { "text": "Choice option text", "isOptimal": false, "consequence": "What happened as a result" }
-      ]
-    }
-  ]
-}`;
+  "title": "Short evocative title (4–7 words)",
+  "context": "1–2 sentence background",
+  "scenario": "Full scenario in second person You are... (100–160 words)",
+  "openingQuestion": "First open-ended question — no right answer, 1 sentence",
+  "totalQuestions": 4
+}
+
+CRITICAL: Return ONLY the raw JSON object. No markdown. No backticks. No explanation. Start your response with { and end with }`;
 
   try {
-    const res = await fetch(
-      `${BASE}/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 3000,
-          },
-        }),
-      }
-    );
+    const raw = await callGemini(prompt, 2000);
+    console.log("GEMINI RAW RESPONSE:", raw); // debug
+    const cleaned = raw
+      .replace(/```json\n?/gi, "")
+      .replace(/```\n?/g, "")
+      .replace(/[\x00-\x1F\x7F]/g, " ") // eslint-disable-line no-control-regex
+      .trim();
+    // Extract JSON object if there's extra text around it
+    const parsed = JSON.parse(cleaned);
 
-    if (!res.ok) {
-      console.warn("Simulation generation API failed, using fallback");
-      return { scenario: getFallbackScenario(topic), tokens: 0 };
-    }
-
-    const data = await res.json();
-    const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    const cleaned = raw.replace(/```json\n?|```\n?/g, "").trim();
-
-    let parsed: SimulationScenario;
-    try {
-      parsed = JSON.parse(cleaned);
-    } catch {
-      console.warn("Simulation JSON parse failed, using fallback");
-      return { scenario: getFallbackScenario(topic), tokens: extractTokens(data) };
-    }
-    if (
-      !parsed.steps ||
-      !Array.isArray(parsed.steps) ||
-      parsed.steps.length === 0
-    ) {
-      return { scenario: getFallbackScenario(topic), tokens: extractTokens(data) };
-    }
-    const sanitized: SimulationScenario = {
-      title: parsed.title ?? `${topic} Simulation`,
-      context: parsed.context ?? `A real-world ${topic} scenario.`,
-      steps: parsed.steps.slice(0, 5).map((step: any) => ({
-        situation: step.situation ?? "A challenging situation has arisen.",
-        choices: (step.choices ?? []).slice(0, 3).map((c: any) => ({
-          text: c.text ?? "Make a decision",
-          isOptimal: c.isOptimal ?? false,
-          consequence: c.consequence ?? "The outcome was mixed.",
-        })),
-      })),
+    return {
+      scenario: {
+        title: parsed.title ?? `${topic} — Real-World Scenario`,
+        context: parsed.context ?? `A complex ${topic} situation requires your judgment.`,
+        scenario: parsed.scenario ?? `You are a professional navigating a critical ${topic} challenge. The situation involves competing priorities, limited information, and real consequences. Your team is looking to you for direction.`,
+        openingQuestion: parsed.openingQuestion ?? `How would you approach this situation, and what factors matter most to you?`,
+        totalQuestions: Math.min(6, Math.max(3, Number(parsed.totalQuestions) || 4)),
+      },
     };
-
-    return { scenario: sanitized, tokens: extractTokens(data) };
-
   } catch (err) {
-    console.warn("Simulation generation failed:", err);
-    return { scenario: getFallbackScenario(topic), tokens: 0 };
+    console.warn("generateSimulation failed, using fallback:", err);
+    return {
+      scenario: {
+        title: `${topic} — Judgment Call`,
+        context: `A real-world ${topic} situation demands your professional judgment.`,
+        scenario: `You are a professional working in ${topic}. A critical situation has emerged that requires a difficult decision. There are competing priorities, limited information, and real stakes. Your team is looking to you for direction — but there is no obvious right answer. Every path forward involves trade-offs, and your choice will reveal your values, reasoning, and understanding of ${topic} in practice. Think carefully about what matters most before you respond.`,
+        openingQuestion: `How would you approach this situation, and what factors matter most to you in deciding what to do?`,
+        totalQuestions: 4,
+      },
+    };
+  }
+};
+
+// ─── Generate follow-up question ──────────────────────────────────────────────
+
+const FOLLOW_UP_ANGLES = [
+  "Probe their reasoning — ask WHY they made that choice and what core assumption drives it",
+  "Introduce a new constraint or complication to their plan — test how they adapt",
+  "Ask them to consider the perspective of someone directly affected by their decision",
+  "Push on a potential blind spot or trade-off they may not have acknowledged",
+  "Ask what they would do differently if one key factor changed",
+];
+
+export const generateFollowUp = async (
+  topic: string,
+  scenario: string,
+  conversationHistory: SimulationResponse[],
+  questionIndex: number
+): Promise<string> => {
+  const historyText = conversationHistory
+    .map((ex, i) => `Q${i + 1}: ${ex.questionText}\nLearner: ${ex.learnerResponse}`)
+    .join("\n\n");
+
+  const lastResponse = conversationHistory[conversationHistory.length - 1]?.learnerResponse ?? "";
+  const angle = FOLLOW_UP_ANGLES[Math.min(questionIndex - 1, FOLLOW_UP_ANGLES.length - 1)];
+
+  const prompt = `You are facilitating a professional simulation debrief on "${topic}".
+
+Scenario: ${scenario}
+
+Conversation so far:
+${historyText}
+
+The learner just said: "${lastResponse}"
+
+Your role (angle: ${angle}):
+Write ONE sharp follow-up question (1–2 sentences) that:
+- Responds directly to what the learner just wrote — reference their specific words
+- Probes deeper without judging right or wrong
+- Feels like a thoughtful interviewer, not a quiz master
+- Has no correct answer
+
+Return ONLY the question text. Nothing else.`;
+
+  try {
+    return await callGemini(prompt, 500);
+  } catch {
+    const fallbacks = [
+      "What assumption is your approach built on, and how certain are you it holds?",
+      "How would someone who disagreed with you frame this situation?",
+      "If this decision went badly, what would you say went wrong?",
+      "What would need to be true for you to change your approach entirely?",
+      "Who else is affected by this, and how does that change your thinking?",
+    ];
+    return fallbacks[Math.min(questionIndex - 1, fallbacks.length - 1)];
   }
 };

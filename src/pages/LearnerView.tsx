@@ -120,9 +120,9 @@ const trackByEmail = async (
     if (preAnswers) data.preAssessmentAnswers = preAnswers.map(String);
     if (preQuestions) data.preAssessmentQuestions = preQuestions.map((q) => JSON.stringify(q));
     if (completed) data.completedAt = new Date().toISOString();
-    if (simulationScore !== undefined) data.simulationScore = simulationScore;
     if (simulationResponses && simulationResponses.length > 0) {
       data.simulationResponses = simulationResponses.map((r) => JSON.stringify(r));
+      data.simulationCompleted = true;
     }
     if (existing.documents.length > 0) {
       await db.updateDocument(DB_ID, "learner_sessions", existing.documents[0].$id, data);
@@ -391,7 +391,6 @@ const LearnerView = () => {
   const [course, setCourse] = useState<Course | null>(null);
   const [allCards, setAllCards] = useState<CourseCard[]>([]);
   const [adaptiveCards, setAdaptiveCards] = useState<CourseCard[]>([]);
-  const [simulationScore, setSimulationScore] = useState<number | null>(null);
   const [simulationResponses, setSimulationResponses] = useState<SimulationResponse[]>([]);
 
   const [phase, setPhase] = useState<LearnerPhase>("email");
@@ -462,10 +461,10 @@ const LearnerView = () => {
       postScore ?? undefined,
       preQuestions,
       preAnswers,
-      simulationScore ?? undefined,
+      undefined,
       simulationResponses.length > 0 ? simulationResponses : undefined
     );
-  }, [current, cardActivity, phase, postScore, simulationScore]);
+  }, [current, cardActivity, phase, postScore]);
 
   const markCardReached = (newIdx: number) => {
     const timeOnPrev = Math.round((Date.now() - cardEnteredAt.current) / 1000);
@@ -531,16 +530,17 @@ const LearnerView = () => {
     setCurrent(0);
     setPhase("learning");
   };
+
   const handlePostAssessmentComplete = (score: number) => {
     setPostScore(score);
     if (score >= 70) {
-    setPhase("certificate");
-  } else {
-    setPhase("report");
-  }
+      setPhase("certificate");
+    } else {
+      setPhase("report");
+    }
   };
-  const handleSimulationComplete = (score: number, responses: SimulationResponse[]) => {
-    setSimulationScore(score);
+
+  const handleSimulationComplete = (responses: SimulationResponse[]) => {
     setSimulationResponses(responses);
     setPhase("post-assessment");
   };
@@ -819,7 +819,6 @@ const LearnerView = () => {
     );
   }
 
-  // ── NEW: Simulation phase ──
   if (phase === "simulation") {
     return (
       <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
@@ -853,11 +852,9 @@ const LearnerView = () => {
     );
   }
 
-  // ── NEW: Certificate phase ──
   if (phase === "certificate") {
     return (
       <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
-        {/* Confetti */}
         <div className="fixed inset-0 pointer-events-none z-50">
           {Array.from({ length: 40 }).map((_, i) => (
             <motion.div
@@ -886,7 +883,7 @@ const LearnerView = () => {
             <CertificateView
               learnerEmail={learnerEmail ?? ""}
               courseTitle={course.title}
-              simulationScore={simulationScore ?? 0}
+              simulationScore={0}
               postScore={postScore ?? 0}
               onContinue={() => setPhase("report")}
               onShare={() => navigator.clipboard.writeText(window.location.href)}
@@ -971,11 +968,6 @@ const LearnerView = () => {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {/* {preScore !== null && (
-            <span className="text-xs text-muted-foreground flex items-center gap-1">
-              Pre: <span className="text-primary font-medium">{preScore}%</span>
-            </span>
-          )} */}
           <div className="flex items-center rounded-xl p-1" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
             <button onClick={() => setViewMode("vertical")} title="Vertical Flow"
               className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${viewMode === "vertical" ? "bg-primary text-primary-foreground shadow-lg" : "text-muted-foreground hover:text-foreground"}`}>

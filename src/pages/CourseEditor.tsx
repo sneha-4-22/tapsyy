@@ -5,7 +5,7 @@ import {
   Eye, Share2, Pencil, Trash2, GripVertical, Plus,
   FileText, HelpCircle, BarChart3, Mic, Video,
   ChevronLeft, ChevronRight, X, BarChart2,
-  Users, TrendingUp, CheckCircle2, Filter, ChevronDown,
+  Users, TrendingUp, CheckCircle2, Filter,
   Brain, Award, Zap,
 } from "lucide-react";
 import { Client, Databases, ID, Query } from "appwrite";
@@ -50,7 +50,7 @@ interface LearnerSession {
   cardActivity: CardActivity[];
   preAssessmentScore?: number;
   postAssessmentScore?: number;
-  simulationScore?: number;
+  simulationCompleted?: boolean;
   simulationResponses?: string[];
 }
 
@@ -86,7 +86,7 @@ const fetchAllSessions = async (courseId: string): Promise<LearnerSession[]> => 
       ...doc,
       preAssessmentScore: doc.preAssessmentScore ?? undefined,
       postAssessmentScore: doc.postAssessmentScore ?? undefined,
-      simulationScore: doc.simulationScore ?? undefined,
+      simulationCompleted: doc.simulationCompleted ?? undefined,
       simulationResponses: doc.simulationResponses ?? undefined,
       cardActivity: (() => {
         try {
@@ -319,6 +319,9 @@ const CardAnalyticsPanel = ({
 };
 
 
+// ═══════════════════════════════════════════════════════════
+// SIMULATION ANALYTICS PANEL — free-response Q+A thread
+// ═══════════════════════════════════════════════════════════
 const SimulationAnalyticsPanel = ({
   sessions,
   selectedFilter,
@@ -327,40 +330,38 @@ const SimulationAnalyticsPanel = ({
   selectedFilter: string;
 }) => {
   const parseResponses = (session: LearnerSession) => {
-    if (!session.simulationResponses) return [];
-    return session.simulationResponses.map((r: string) => {
-      try { return JSON.parse(r); } catch { return null; }
-    }).filter(Boolean);
+    if (!session.simulationResponses?.length) return [];
+    return session.simulationResponses
+      .map((r: string) => { try { return JSON.parse(r); } catch { return null; } })
+      .filter(Boolean);
   };
 
-  const filteredSessions = selectedFilter === "all"
-    ? sessions.filter(s => s.simulationScore !== undefined)
-    : sessions.filter(s => s.learnerEmail === selectedFilter && s.simulationScore !== undefined);
+  const completedSessions =
+    selectedFilter === "all"
+      ? sessions.filter((s) => s.simulationResponses && s.simulationResponses.length > 0)
+      : sessions.filter(
+          (s) => s.learnerEmail === selectedFilter && s.simulationResponses && s.simulationResponses.length > 0
+        );
 
-  if (filteredSessions.length === 0) return null;
+  if (completedSessions.length === 0) return null;
 
-  const avgScore = Math.round(
-    filteredSessions.reduce((sum, s) => sum + (s.simulationScore ?? 0), 0) / filteredSessions.length
-  );
-  const certifiedCount = filteredSessions.filter(s => (s.simulationScore ?? 0) >= 70).length;
-  const isCertified = selectedFilter !== "all" ? (filteredSessions[0]?.simulationScore ?? 0) >= 70 : false;
-  const individualResponses = selectedFilter !== "all" ? parseResponses(filteredSessions[0]) : [];
+  const isIndividual = selectedFilter !== "all";
+  const individualResponses = isIndividual ? parseResponses(completedSessions[0]) : [];
 
-  const allStepData: Record<number, { total: number; fails: number; title: string }> = {};
-  if (selectedFilter === "all") {
-    filteredSessions.forEach(s => {
-      parseResponses(s).forEach((r: any) => {
-        if (!allStepData[r.stepIndex]) allStepData[r.stepIndex] = { total: 0, fails: 0, title: r.scenarioTitle ?? `Step ${r.stepIndex + 1}` };
-        allStepData[r.stepIndex].total++;
-        if (!r.wasOptimal) allStepData[r.stepIndex].fails++;
-      });
-    });
-  }
-  const aggregatedSteps = Object.entries(allStepData)
-    .sort((a, b) => Number(a[0]) - Number(b[0]))
-    .map(([idx, data]) => ({ idx: Number(idx), ...data, failRate: Math.round((data.fails / data.total) * 100) }));
-
-  const scoreColor = avgScore >= 70 ? "#34d399" : avgScore >= 50 ? "#fbbf24" : "#f87171";
+  const avgLength = !isIndividual
+    ? Math.round(
+        completedSessions.reduce((sum, s) => {
+          const rs = parseResponses(s);
+          const avg = rs.length
+            ? rs.reduce((t: number, r: any) => t + (r.learnerResponse?.length || 0), 0) / rs.length
+            : 0;
+          return sum + avg;
+        }, 0) / completedSessions.length
+      )
+    : Math.round(
+        individualResponses.reduce((t: number, r: any) => t + (r.learnerResponse?.length || 0), 0) /
+          Math.max(individualResponses.length, 1)
+      );
 
   return (
     <div
@@ -372,163 +373,95 @@ const SimulationAnalyticsPanel = ({
         WebkitBackdropFilter: "blur(24px)",
       }}
     >
-      {/* Top bar */}
-      <div className="flex items-stretch border-b" style={{ borderColor: "var(--border)" }}>
-        {/* Score ring */}
-        <div className="flex items-center gap-4 px-6 py-4 border-r shrink-0" style={{ borderColor: "var(--border)" }}>
-          <div className="relative w-16 h-16 shrink-0">
-            <svg viewBox="0 0 56 56" className="w-full h-full -rotate-90">
-              <circle cx="28" cy="28" r="22" fill="none" stroke="var(--border-strong)" strokeWidth="4" />
-              <circle
-                cx="28" cy="28" r="22" fill="none"
-                stroke={scoreColor} strokeWidth="4" strokeLinecap="round"
-                strokeDasharray={`${2 * Math.PI * 22}`}
-                strokeDashoffset={`${2 * Math.PI * 22 * (1 - avgScore / 100)}`}
-                style={{ transition: "stroke-dashoffset 1s ease" }}
-              />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-sm font-bold font-heading" style={{ color: scoreColor }}>{avgScore}%</span>
-            </div>
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5 mb-0.5">
-              <Zap className="w-3 h-3 text-secondary" />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Simulation</span>
-            </div>
-            <p className="text-sm font-bold" style={{ color: "var(--fg)" }}>
-              {selectedFilter === "all" ? "Avg Score" : (isCertified ? "🏆 Certified" : "Not Certified")}
-            </p>
-            <p className="text-[10px] text-muted-foreground">
-              {selectedFilter === "all" ? `${certifiedCount} / ${filteredSessions.length} certified` : "Threshold: 70%"}
-            </p>
-          </div>
+      {/* Header */}
+      <div className="flex items-center gap-4 px-5 py-4" style={{ borderBottom: "1px solid var(--border)" }}>
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+          style={{ background: "rgba(167,139,250,0.12)" }}>
+          <Zap className="w-5 h-5 text-secondary" />
         </div>
-
-        {/* Stat pills */}
-        <div className="flex items-center gap-6 px-6 flex-1 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-          {selectedFilter === "all" ? (
-            <>
-              <div className="shrink-0">
-                <p className="text-[10px] uppercase tracking-wider mb-0.5 text-muted-foreground">Attempts</p>
-                <p className="text-lg font-bold font-heading" style={{ color: "var(--fg)" }}>{filteredSessions.length}</p>
-              </div>
-              <div className="w-px h-8 shrink-0" style={{ background: "var(--border)" }} />
-              <div className="shrink-0">
-                <p className="text-[10px] uppercase tracking-wider mb-0.5 text-muted-foreground">Certified</p>
-                <p className="text-lg font-bold font-heading text-amber-400">{certifiedCount}</p>
-              </div>
-              <div className="w-px h-8 shrink-0" style={{ background: "var(--border)" }} />
-              <div className="shrink-0">
-                <p className="text-[10px] uppercase tracking-wider mb-0.5 text-muted-foreground">Pass Rate</p>
-                <p className="text-lg font-bold font-heading" style={{ color: scoreColor }}>
-                  {filteredSessions.length > 0 ? Math.round((certifiedCount / filteredSessions.length) * 100) : 0}%
-                </p>
-              </div>
-              {aggregatedSteps.length > 0 && (() => {
-                const worst = [...aggregatedSteps].sort((a, b) => b.failRate - a.failRate)[0];
-                return worst ? (
-                  <>
-                    <div className="w-px h-8 shrink-0" style={{ background: "var(--border)" }} />
-                    <div className="shrink-0">
-                      <p className="text-[10px] uppercase tracking-wider mb-0.5 text-red-400/70">Hardest Step</p>
-                      <p className="text-lg font-bold font-heading text-red-400">Step {worst.idx + 1}</p>
-                      <p className="text-[10px] text-red-400/60">{worst.failRate}% failed</p>
-                    </div>
-                  </>
-                ) : null;
-              })()}
-            </>
+        <div className="flex-1 min-w-0">
+          <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground block mb-0.5">
+            Simulation
+          </span>
+          {isIndividual ? (
+            <p className="text-sm font-bold" style={{ color: "var(--fg)" }}>
+              {individualResponses.length} responses · avg {Math.round(avgLength)} chars each
+            </p>
           ) : (
-            <>
-              <div className="shrink-0">
-                <p className="text-[10px] uppercase tracking-wider mb-0.5 text-muted-foreground">Score</p>
-                <p className="text-lg font-bold font-heading" style={{ color: scoreColor }}>{filteredSessions[0]?.simulationScore ?? 0}%</p>
-              </div>
-              <div className="w-px h-8 shrink-0" style={{ background: "var(--border)" }} />
-              <div className="shrink-0">
-                <p className="text-[10px] uppercase tracking-wider mb-0.5 text-muted-foreground">Decisions</p>
-                <p className="text-lg font-bold font-heading" style={{ color: "var(--fg)" }}>{individualResponses.length}</p>
-              </div>
-              <div className="w-px h-8 shrink-0" style={{ background: "var(--border)" }} />
-              <div className="shrink-0">
-                <p className="text-[10px] uppercase tracking-wider mb-0.5 text-muted-foreground">Optimal</p>
-                <p className="text-lg font-bold font-heading text-emerald-400">
-                  {individualResponses.filter((r: any) => r.wasOptimal).length} / {individualResponses.length}
-                </p>
-              </div>
-            </>
+            <p className="text-sm font-bold" style={{ color: "var(--fg)" }}>
+              {completedSessions.length} learner{completedSessions.length !== 1 ? "s" : ""} completed
+              {" · "}avg {Math.round(avgLength)} chars per response
+            </p>
           )}
         </div>
+        {!isIndividual && (
+          <div className="flex items-center gap-4 shrink-0">
+            <div>
+              <p className="text-[10px] uppercase tracking-wider mb-0.5 text-muted-foreground">Completed</p>
+              <p className="text-lg font-bold font-heading" style={{ color: "var(--fg)" }}>{completedSessions.length}</p>
+            </div>
+            <div className="w-px h-8 shrink-0" style={{ background: "var(--border)" }} />
+            <div>
+              <p className="text-[10px] uppercase tracking-wider mb-0.5 text-muted-foreground">Avg depth</p>
+              <p className="text-lg font-bold font-heading text-secondary">
+                {Math.round(avgLength)}<span className="text-xs font-normal text-muted-foreground ml-1">chars</span>
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* All view: step fail-rate bubbles */}
-      {selectedFilter === "all" && aggregatedSteps.length > 0 && (
-        <div className="px-6 py-4">
-          <p className="text-[10px] font-bold uppercase tracking-widest mb-3 text-muted-foreground">
-            Step-by-step fail rate
-          </p>
-          <div className="flex gap-3 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden">
-            {aggregatedSteps.map((step, i) => {
-              const c = step.failRate >= 60 ? "#f87171" : step.failRate >= 30 ? "#fbbf24" : "#34d399";
-              return (
-                <div
-                  key={i}
-                  className="shrink-0 rounded-xl px-4 py-3 flex flex-col items-center gap-1.5"
-                  style={{ background: "var(--muted)", border: "1px solid var(--border)", minWidth: "72px" }}
-                >
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold font-heading"
-                    style={{ background: `${c}18`, color: c, border: `1.5px solid ${c}40` }}
-                  >
-                    {step.idx + 1}
-                  </div>
-                  <span className="text-xs font-bold" style={{ color: c }}>{step.failRate}%</span>
-                  <span className="text-[9px] text-muted-foreground">failed</span>
-                  <div className="w-full h-1 rounded-full overflow-hidden" style={{ background: "var(--border)" }}>
-                    <div className="h-full rounded-full" style={{ width: `${step.failRate}%`, background: c }} />
-                  </div>
-                </div>
-              );
-            })}
+      {/* Individual: full Q+A thread */}
+   
+{isIndividual && individualResponses.length > 0 && (
+  <div className="px-5 py-4">
+    <p className="text-[10px] font-bold uppercase tracking-widest mb-3 text-muted-foreground">Response thread</p>
+    
+    {/* Horizontal scrolling container */}
+    <div className="flex gap-3 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      {individualResponses.map((ex: any, i: number) => (
+        <div
+          key={i}
+          className="rounded-2xl overflow-hidden shrink-0 flex flex-col"
+          style={{
+            border: "1px solid var(--border)",
+            width: "260px",
+            minWidth: "260px",
+          }}
+        >
+          {/* Question block */}
+          <div
+            className="px-4 py-2.5 flex-1"
+            style={{ background: "var(--muted)", borderBottom: "1px solid var(--border)" }}
+          >
+            <span className="block text-[9px] font-bold uppercase tracking-widest mb-1 text-secondary">
+              {ex.questionType === "opening" ? "Opening" : `Follow-up ${i}`}
+            </span>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">{ex.questionText}</p>
+          </div>
+
+          {/* Answer block */}
+          <div className="px-4 py-3">
+            <span className="block text-[9px] font-bold uppercase tracking-widest mb-1.5 text-muted-foreground opacity-50">
+              Learner
+            </span>
+            <p className="text-[12px] leading-relaxed" style={{ color: "var(--fg)" }}>
+              {ex.learnerResponse}
+            </p>
           </div>
         </div>
-      )}
+      ))}
+    </div>
+  </div>
+)}
 
-      {/* Individual view: decision path */}
-      {selectedFilter !== "all" && individualResponses.length > 0 && (
-        <div className="px-6 py-4">
-          <p className="text-[10px] font-bold uppercase tracking-widest mb-3 text-muted-foreground">
-            Decision path
+      {/* All view: nudge to select learner */}
+      {!isIndividual && (
+        <div className="px-5 py-4 flex items-center gap-2.5" style={{ borderTop: "1px solid var(--border)" }}>
+          <Users className="w-4 h-4 text-muted-foreground shrink-0" style={{ opacity: 0.4 }} />
+          <p className="text-xs text-muted-foreground" style={{ opacity: 0.7 }}>
+            Select an individual learner from the filter above to read their full response thread.
           </p>
-          <div className="flex gap-3 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden">
-            {individualResponses.map((r: any, i: number) => {
-              const optimal = r.wasOptimal;
-              const accentCol = optimal ? "#34d399" : "#f87171";
-              return (
-                <div
-                  key={i}
-                  className="shrink-0 rounded-xl p-3 flex flex-col gap-2"
-                  style={{
-                    background: optimal ? "rgba(52,211,153,0.08)" : "rgba(248,113,113,0.08)",
-                    border: `1px solid ${optimal ? "rgba(52,211,153,0.25)" : "rgba(248,113,113,0.25)"}`,
-                    minWidth: "175px",
-                    maxWidth: "190px",
-                  }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Step {i + 1}</span>
-                    <span className="text-sm font-bold" style={{ color: accentCol }}>{optimal ? "✓" : "✗"}</span>
-                  </div>
-                  <p className="text-[11px] font-semibold leading-snug line-clamp-2" style={{ color: "var(--fg)" }}>{r.scenarioTitle}</p>
-                  <p className="text-[10px] leading-snug line-clamp-2" style={{ color: accentCol }}>{r.choiceText}</p>
-                  {r.consequence && (
-                    <p className="text-[9px] leading-snug line-clamp-2 text-muted-foreground">{r.consequence}</p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
         </div>
       )}
     </div>
@@ -550,13 +483,8 @@ const AnalyticsSummaryBar = ({
   const learnerSession = isIndividual ? sessions.find(s => s.learnerEmail === selectedFilter) : null;
 
   // Simulation stats for "all" view — inline in bar
-  const simSessions = sessions.filter(s => s.simulationScore !== undefined);
+  const simSessions = sessions.filter(s => s.simulationResponses && s.simulationResponses.length > 0);
   const hasSimData = simSessions.length > 0;
-  const avgSimScore = hasSimData
-    ? Math.round(simSessions.reduce((sum, s) => sum + (s.simulationScore ?? 0), 0) / simSessions.length)
-    : null;
-  const certifiedCount = simSessions.filter(s => (s.simulationScore ?? 0) >= 70).length;
-  const passRate = simSessions.length > 0 ? Math.round((certifiedCount / simSessions.length) * 100) : 0;
 
   const Divider = () => (
     <div className="w-px h-4 shrink-0" style={{ background: "var(--border)" }} />
@@ -564,39 +492,39 @@ const AnalyticsSummaryBar = ({
 
   return (
     <div
-      className="my-3 flex items-center gap-3 px-5 py-2 rounded-2xl backdrop-blur-md shadow-2xl [&::-webkit-scrollbar]:hidden"
+       className="my-3 flex items-center gap-2 px-3 py-2 rounded-2xl backdrop-blur-md shadow-2xl [&::-webkit-scrollbar]:hidden"
       style={{
         position: "relative",
         zIndex: 50,
         border: "1px solid var(--border-strong)",
         background: "var(--glass-bg)",
         width: "100%",
-        overflowX: "auto",
+       // overflowX: "auto",
       }}
     >
       {/* ── Core stats ── */}
-      <div className="flex items-center gap-3 shrink-0">
-        <div className="flex items-center gap-1.5">
-          <Users className="w-4 h-4 text-primary" />
-          <span className="text-sm font-bold" style={{ color: "var(--fg)" }}>{totalLearners}</span>
-          <span className="text-xs text-muted-foreground">learners</span>
+      <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1">
+          <Users className="w-3.5 h-3.5 text-primary" />
+          <span className="text-xs font-bold" style={{ color: "var(--fg)" }}>{totalLearners}</span>
+          <span className="text-[10px] text-muted-foreground">learners</span>
         </div>
         <Divider />
-        <div className="flex items-center gap-1.5">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span className="text-sm font-bold text-emerald-400">{completionRate}%</span>
-          <span className="text-xs text-muted-foreground">completion</span>
+        <div className="flex items-center gap-1">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+          <span className="text-xs font-bold text-emerald-400">{completionRate}%</span>
+          <span className="text-[10px] text-muted-foreground">completion</span>
         </div>
         <Divider />
-        <div className="flex items-center gap-1.5">
-          <TrendingUp className="w-4 h-4 text-secondary" />
-          <span className="text-sm font-bold text-secondary">{completedCount}</span>
-          <span className="text-xs text-muted-foreground">finished</span>
+        <div className="flex items-center gap-1">
+          <TrendingUp className="w-3.5 h-3.5 text-secondary" />
+          <span className="text-xs font-bold text-secondary">{completedCount}</span>
+          <span className="text-[10px] text-muted-foreground">finished</span>
         </div>
       </div>
 
       {/* ── "All learners" simulation stats inline ── */}
-      {!isIndividual && hasSimData && avgSimScore !== null && (
+      {!isIndividual && hasSimData && (
         <>
           <div className="w-px h-6 shrink-0 mx-1" style={{ background: "var(--border-strong)" }} />
           <div className="flex items-center gap-3 shrink-0">
@@ -606,29 +534,8 @@ const AnalyticsSummaryBar = ({
             </div>
             <Divider />
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] text-muted-foreground">avg</span>
-              <span
-                className="text-sm font-bold font-heading"
-                style={{ color: avgSimScore >= 70 ? "var(--correct)" : "var(--wrong)" }}
-              >
-                {avgSimScore}%
-              </span>
-            </div>
-            <Divider />
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] text-muted-foreground">certified</span>
-              <span className="text-sm font-bold text-amber-400">{certifiedCount}</span>
-              <span className="text-[10px] text-muted-foreground">/ {simSessions.length}</span>
-            </div>
-            <Divider />
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] text-muted-foreground">pass</span>
-              <span
-                className="text-sm font-bold font-heading"
-                style={{ color: passRate >= 70 ? "var(--correct)" : passRate >= 40 ? "#fbbf24" : "var(--wrong)" }}
-              >
-                {passRate}%
-              </span>
+              <span className="text-[10px] text-muted-foreground">completed</span>
+              <span className="text-sm font-bold font-heading text-secondary">{simSessions.length}</span>
             </div>
           </div>
         </>
@@ -640,20 +547,20 @@ const AnalyticsSummaryBar = ({
           {learnerSession.preAssessmentScore !== undefined && (
             <>
               <Divider />
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Brain className="w-4 h-4 text-amber-400" />
-                <span className="text-xs text-muted-foreground">Pre:</span>
-                <span className="text-sm font-bold text-amber-400">{learnerSession.preAssessmentScore}%</span>
+              <div className="flex items-center gap-1 shrink-0">
+                <Brain className="w-3.5 h-3.5 text-amber-400" />
+                <span className="text-[10px] text-muted-foreground">Pre:</span>
+                <span className="text-xs font-bold text-amber-400">{learnerSession.preAssessmentScore}%</span>
               </div>
             </>
           )}
           {learnerSession.postAssessmentScore !== undefined && (
             <>
               <Divider />
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Award className="w-4 h-4 text-emerald-400" />
-                <span className="text-xs text-muted-foreground">Post:</span>
-                <span className="text-sm font-bold text-emerald-400">{learnerSession.postAssessmentScore}%</span>
+              <div className="flex items-center gap-1 shrink-0">
+                <Award className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="text-[10px] text-muted-foreground">Post:</span>
+                <span className="text-xs font-bold text-emerald-400">{learnerSession.postAssessmentScore}%</span>
                 {learnerSession.preAssessmentScore !== undefined && (() => {
                   const diff = learnerSession.postAssessmentScore! - learnerSession.preAssessmentScore!;
                   return (
@@ -665,19 +572,13 @@ const AnalyticsSummaryBar = ({
               </div>
             </>
           )}
-          {learnerSession.simulationScore !== undefined && (
+          {learnerSession.simulationCompleted && (
             <>
               <Divider />
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Zap className="w-4 h-4 text-secondary" />
-                <span className="text-xs text-muted-foreground">Sim:</span>
-                <span
-                  className="text-sm font-bold"
-                  style={{ color: learnerSession.simulationScore >= 70 ? "var(--correct)" : "#fbbf24" }}
-                >
-                  {learnerSession.simulationScore}%
-                </span>
-                {learnerSession.simulationScore >= 70 && <span className="text-[10px]">🏆</span>}
+              <div className="flex items-center gap-1 shrink-0">
+                <Zap className="w-3.5 h-3.5 text-secondary" />
+                <span className="text-[10px] text-muted-foreground">Sim:</span>
+                <span className="text-xs font-bold text-secondary">Done ✓</span>
               </div>
             </>
           )}
@@ -685,11 +586,10 @@ const AnalyticsSummaryBar = ({
       )}
 
       {/* ── Filter dropdown ── */}
-      {/* Filter — wrapped in fixed-escape container so dropdown renders above everything */}
       <div
-        className="flex items-center gap-2 shrink-0 ml-auto pl-3"
-        style={{ borderLeft: "1px solid var(--border)", position: "relative", zIndex: 9999, isolation: "isolate" }}
-      >
+ className="flex items-center gap-2 shrink-0 ml-auto pl-3"
+  style={{ borderLeft: "1px solid var(--border)", position: "relative", zIndex: 9999, isolation: "isolate" }}
+>
         <Filter className="w-3.5 h-3.5 text-muted-foreground" />
         <div style={{ position: "relative", zIndex: 9999 }}>
           <LearnerDropdown value={selectedFilter} onChange={onFilterChange} emailOptions={emailOptions} totalLearners={totalLearners} />
@@ -1031,7 +931,6 @@ const CourseEditor = () => {
 
       <div className="flex-1 overflow-hidden" style={{ background: "var(--bg)" }}>
         <div className="h-full flex flex-col">
-          {/* Sticky sub-header — nav only, no simulation panel here */}
           <div className="sticky top-0 z-30 border-b border-white/[0.04]" style={{ background: "color-mix(in srgb, var(--bg) 95%, transparent)", overflow: "visible" }}>
             <div className="max-w-7xl mx-auto flex items-center justify-between px-6 py-2.5">
               <span className="text-xs text-muted-foreground font-medium flex items-center gap-2">
@@ -1055,7 +954,6 @@ const CourseEditor = () => {
               </div>
             </div>
 
-            {/* Analytics summary bar stays in sticky header */}
             <AnimatePresence>
               {analyticsOpen && (
                 <motion.div
@@ -1084,9 +982,9 @@ const CourseEditor = () => {
             className="flex-1 overflow-x-auto overflow-y-auto px-[calc(50vw-210px)] scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
             style={{ paddingTop: "5rem", paddingBottom: "5rem" }}
           >
-            {/* Simulation panel — only for individual learner's decision path */}
+            {/* Simulation panel — only for individual learner */}
             <AnimatePresence>
-              {analyticsOpen && !sessionsLoading && selectedFilter !== "all" && sessions.some(s => s.simulationScore !== undefined) && (
+              {analyticsOpen && !sessionsLoading && selectedFilter !== "all" && sessions.some(s => s.simulationResponses && s.simulationResponses.length > 0) && (
                 <motion.div
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}

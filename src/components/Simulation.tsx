@@ -1,127 +1,285 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Zap, ArrowRight, CheckCircle2, XCircle } from "lucide-react";
+import { Zap, ArrowRight, Send, Loader2, User, Sparkles, ChevronRight } from "lucide-react";
 import {
   generateSimulation,
+  generateFollowUp,
   type SimulationScenario,
   type SimulationResponse,
 } from "@/services/simulationService";
 import type { CardContentSummary } from "@/components/Assessment";
 
+// ─── Props ────────────────────────────────────────────────────────────────────
+
 interface SimulationProps {
   courseTitle: string;
   courseTopic: string;
   courseCards: CardContentSummary[];
-  onComplete: (score: number, responses: SimulationResponse[]) => void;
+  onComplete: (responses: SimulationResponse[]) => void;
 }
 
-const ScoreRing = ({ score, size = 80 }: { score: number; size?: number }) => {
-  const r = (size - 10) / 2;
-  const circ = 2 * Math.PI * r;
-  const fill = (score / 100) * circ;
-  const color = score >= 70 ? "#4ade80" : score >= 40 ? "#fbbf24" : "#f87171";
+// ─── Typewriter hook ──────────────────────────────────────────────────────────
+
+const useTypewriter = (text: string, speed = 16, active = true) => {
+  const [displayed, setDisplayed] = useState("");
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (!active || !text) { setDisplayed(text); setDone(true); return; }
+    setDisplayed("");
+    setDone(false);
+    let i = 0;
+    const id = setInterval(() => {
+      setDisplayed(text.slice(0, i + 1));
+      i++;
+      if (i >= text.length) { clearInterval(id); setDone(true); }
+    }, speed);
+    return () => clearInterval(id);
+  }, [text, active]);
+
+  return { displayed, done };
+};
+
+// ─── Auto-resize textarea ─────────────────────────────────────────────────────
+
+const AutoTextarea = ({
+  value, onChange, placeholder, disabled, onSubmit,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  disabled: boolean;
+  onSubmit: () => void;
+}) => {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.style.height = "auto";
+      ref.current.style.height = ref.current.scrollHeight + "px";
+    }
+  }, [value]);
+
   return (
-    <svg width={size} height={size} className="-rotate-90">
-      <circle
-        cx={size / 2} cy={size / 2} r={r}
-        fill="none" stroke="rgba(128,128,128,0.15)" strokeWidth={8}
-      />
-      <motion.circle
-        cx={size / 2} cy={size / 2} r={r}
-        fill="none" stroke={color} strokeWidth={8} strokeLinecap="round"
-        initial={{ strokeDasharray: `0 ${circ}` }}
-        animate={{ strokeDasharray: `${fill} ${circ - fill}` }}
-        transition={{ duration: 1, ease: "easeOut" }}
-      />
-    </svg>
+    <textarea
+      ref={ref}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) onSubmit(); }}
+      placeholder={placeholder}
+      disabled={disabled}
+      rows={3}
+      className="w-full resize-none outline-none font-sans"
+      style={{
+        background: "var(--muted)",
+        border: "1.5px solid var(--border)",
+        borderRadius: "16px",
+        padding: "13px 16px",
+        fontSize: "13px",
+        lineHeight: "1.65",
+        color: "var(--fg)",
+        overflow: "hidden",
+        minHeight: "86px",
+        transition: "border-color 0.2s",
+        fontFamily: "inherit",
+      }}
+      onFocus={(e) => (e.target.style.borderColor = "var(--secondary, #a78bfa)")}
+      onBlur={(e) => (e.target.style.borderColor = "var(--border)")}
+    />
   );
 };
 
-const Simulation = ({
-  courseTitle,
-  courseTopic,
-  courseCards,
-  onComplete,
-}: SimulationProps) => {
-  const [scenario, setScenario] = useState<SimulationScenario | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [currentStep, setCurrentStep] = useState(0);
-  const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
-  const [showConsequence, setShowConsequence] = useState(false);
-  const [responses, setResponses] = useState<SimulationResponse[]>([]);
-  const [showResult, setShowResult] = useState(false);
-  const [finalScore, setFinalScore] = useState(0);
+// ─── Chat bubble ──────────────────────────────────────────────────────────────
 
+const Bubble = ({
+  role, text, animate = false,
+}: {
+  role: "ai" | "learner";
+  text: string;
+  animate?: boolean;
+}) => {
+  const { displayed, done } = useTypewriter(text, 14, animate && role === "ai");
+  const content = animate && role === "ai" ? displayed : text;
+  const isAI = role === "ai";
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+      className={`flex gap-2.5 items-end ${isAI ? "" : "flex-row-reverse"}`}
+    >
+      {/* Avatar */}
+      <div
+        className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mb-0.5"
+        style={{
+          background: isAI
+            ? "linear-gradient(135deg, var(--secondary, #a78bfa) 0%, var(--primary, #7c3aed) 100%)"
+            : "var(--muted)",
+          border: "1px solid var(--border)",
+        }}
+      >
+        {isAI
+          ? <Sparkles className="w-3 h-3 text-white" />
+          : <User className="w-3 h-3" style={{ color: "var(--fg-muted)" }} />
+        }
+      </div>
+
+      {/* Bubble */}
+      <div
+        className="max-w-[80%] text-[13px] leading-relaxed"
+        style={{
+          padding: "11px 15px",
+          borderRadius: isAI ? "4px 18px 18px 18px" : "18px 4px 18px 18px",
+          background: isAI ? "var(--muted)" : "rgba(var(--secondary-rgb, 167,139,250), 0.12)",
+          border: isAI
+            ? "1px solid var(--border)"
+            : "1px solid rgba(var(--secondary-rgb, 167,139,250), 0.3)",
+          color: "var(--fg)",
+        }}
+      >
+        {content}
+        {animate && role === "ai" && !done && (
+          <span
+            className="inline-block w-0.5 h-3.5 ml-0.5 align-text-bottom rounded-full"
+            style={{
+              background: "var(--secondary, #a78bfa)",
+              animation: "sim-blink 0.8s step-end infinite",
+            }}
+          />
+        )}
+      </div>
+    </motion.div>
+  );
+};
+
+// ─── Progress bar ─────────────────────────────────────────────────────────────
+
+const ProgressTrack = ({ current, total }: { current: number; total: number }) => (
+  <div className="flex items-center gap-2">
+    <div className="flex gap-1.5 items-center">
+      {Array.from({ length: total }).map((_, i) => (
+        <div
+          key={i}
+          className="h-1.5 rounded-full transition-all duration-500"
+          style={{
+            width: i < current ? "18px" : "6px",
+            background: i < current
+              ? "var(--secondary, #a78bfa)"
+              : i === current
+              ? "var(--fg)"
+              : "var(--border)",
+            opacity: i === current ? 0.85 : i < current ? 0.65 : 0.3,
+          }}
+        />
+      ))}
+    </div>
+    <span className="text-[10px] font-bold tabular-nums" style={{ color: "var(--fg-muted)", opacity: 0.5 }}>
+      {current}/{total}
+    </span>
+  </div>
+);
+
+// ─── Main Simulation Component ────────────────────────────────────────────────
+
+const Simulation = ({ courseTitle, courseTopic, courseCards, onComplete }: SimulationProps) => {
+  type Phase = "loading" | "intro" | "conversation" | "thinking" | "done";
+
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [scenario, setScenario] = useState<SimulationScenario | null>(null);
+  const [history, setHistory] = useState<SimulationResponse[]>([]);
+  const [currentQ, setCurrentQ] = useState<{ text: string; type: "opening" | "followup"; index: number } | null>(null);
+  const [animateLatest, setAnimateLatest] = useState(false);
+  const [inputValue, setInputValue] = useState("");
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Load scenario
   useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      try {
-        const { scenario: s } = await generateSimulation(courseTopic, courseCards);
-        setScenario(s);
-      } catch {
-        // fallback handled in service
-      }
-      setLoading(false);
-    };
-    load();
+    generateSimulation(courseTopic, courseCards).then(({ scenario: s }) => {
+      setScenario(s);
+      setPhase("intro");
+    });
   }, [courseTopic]);
 
-  const handleChoiceSelect = (choiceIdx: number) => {
-    if (selectedChoice !== null || !scenario) return;
-    setSelectedChoice(choiceIdx);
-    setShowConsequence(true);
-
-    const step = scenario.steps[currentStep];
-    const choice = step.choices[choiceIdx];
-    const response: SimulationResponse = {
-      stepIndex: currentStep,
-      scenarioTitle: step.situation.slice(0, 60),
-      choiceText: choice.text,
-      wasOptimal: choice.isOptimal,
-      consequence: choice.consequence,
-    };
-
-    const newResponses = [...responses, response];
-    setResponses(newResponses);
-
+  // Auto-scroll
+  useEffect(() => {
     setTimeout(() => {
-      const nextStep = currentStep + 1;
-      if (nextStep >= scenario.steps.length) {
-        const optimal = newResponses.filter((r) => r.wasOptimal).length;
-        const score = Math.round((optimal / scenario.steps.length) * 100);
-        setFinalScore(score);
-        setShowResult(true);
-      } else {
-        setCurrentStep(nextStep);
-        setSelectedChoice(null);
-        setShowConsequence(false);
-      }
-    }, 2200);
+      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    }, 80);
+  }, [history, currentQ, phase]);
+
+  const startConversation = () => {
+    if (!scenario) return;
+    setCurrentQ({ text: scenario.openingQuestion, type: "opening", index: 0 });
+    setAnimateLatest(true);
+    setPhase("conversation");
   };
 
-  // ── LOADING ──
-  if (loading) {
+  const handleSubmit = async () => {
+    if (!inputValue.trim() || !scenario || phase === "thinking") return;
+
+    const response = inputValue.trim();
+    setInputValue("");
+
+    const entry: SimulationResponse = {
+      questionIndex: currentQ!.index,
+      questionText: currentQ!.text,
+      questionType: currentQ!.type,
+      learnerResponse: response,
+      timestamp: new Date().toISOString(),
+    };
+
+    const newHistory = [...history, entry];
+    setHistory(newHistory);
+    setCurrentQ(null);
+
+    const nextIndex = currentQ!.index + 1;
+
+    if (nextIndex >= scenario.totalQuestions) {
+      setPhase("done");
+      onComplete(newHistory);
+      return;
+    }
+
+    // Get follow-up
+    setPhase("thinking");
+    const followUp = await generateFollowUp(
+      courseTopic,
+      scenario.scenario,
+      newHistory,
+      nextIndex
+    );
+
+    setCurrentQ({ text: followUp, type: "followup", index: nextIndex });
+    setAnimateLatest(true);
+    setPhase("conversation");
+  };
+
+  // ── LOADING ──────────────────────────────────────────────────────────────────
+  if (phase === "loading") {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 py-12">
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 py-14">
         <motion.div
-          animate={{ scale: [1, 1.15, 1] }}
-          transition={{ repeat: Infinity, duration: 1.5 }}
+          animate={{ rotate: [0, 10, -10, 0] }}
+          transition={{ repeat: Infinity, duration: 2.5, ease: "easeInOut" }}
           className="w-14 h-14 rounded-2xl flex items-center justify-center"
           style={{ background: "var(--muted)", border: "1px solid var(--border)" }}
         >
           <Zap className="w-6 h-6 text-secondary" />
         </motion.div>
         <p className="font-heading text-sm font-bold text-center" style={{ color: "var(--fg)" }}>
-          Building your simulation...
+          Building your simulation…
         </p>
-        <p className="text-xs text-center" style={{ color: "var(--fg-muted)" }}>
-          Real-world scenario based on course content
+        <p className="text-xs text-center" style={{ color: "var(--fg-muted)", opacity: 0.6 }}>
+          Real-world scenario based on {courseTopic}
         </p>
-        <div className="flex gap-1">
+        <div className="flex gap-1.5 mt-1">
           {[0, 1, 2].map((i) => (
             <motion.div
               key={i}
-              className="w-1.5 h-1.5 rounded-full bg-secondary/50"
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ background: "var(--secondary, #a78bfa)", opacity: 0.5 }}
               animate={{ opacity: [0.3, 1, 0.3] }}
               transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.2 }}
             />
@@ -131,248 +289,320 @@ const Simulation = ({
     );
   }
 
-  if (!scenario) return null;
-
-  // ── RESULT ──
-  if (showResult) {
-    const scoreColor = finalScore >= 70 ? "text-emerald-500" : finalScore >= 40 ? "text-amber-500" : "text-red-500";
-    const optimalCount = responses.filter((r) => r.wasOptimal).length;
-
+  // ── INTRO ─────────────────────────────────────────────────────────────────────
+  if (phase === "intro" && scenario) {
     return (
       <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="flex-1 flex flex-col items-center px-6 pt-6 pb-6 text-center max-w-sm mx-auto w-full overflow-y-auto"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex-1 flex flex-col px-5 py-5 gap-4 max-w-sm mx-auto w-full"
       >
-        {/* Card chrome bar */}
-        <div className="w-full flex items-center justify-between mb-6 px-3 py-2 rounded-2xl"
-          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
-          <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: "var(--fg-muted)" }}>
-            Simulation Complete
+        {/* Label bar */}
+        <div
+          className="flex items-center justify-between px-3 py-2 rounded-2xl"
+          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}
+        >
+          <div className="flex items-center gap-2">
+            <Zap className="w-3.5 h-3.5 text-secondary" />
+            <span className="text-[10px] font-bold uppercase tracking-widest text-secondary">
+              Simulation
+            </span>
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: "var(--fg-muted)", opacity: 0.45 }}>
+            {scenario.totalQuestions} questions
           </span>
-          <div className="flex gap-1">
-            {Array.from({ length: scenario.steps.length }).map((_, i) => (
-              <div key={i} className="w-1 h-1 rounded-full bg-primary" />
-            ))}
-          </div>
         </div>
 
-        <div className="relative mb-4">
-          <ScoreRing score={finalScore} size={100} />
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className={`font-heading font-bold text-2xl ${scoreColor}`}>{finalScore}%</span>
-          </div>
-        </div>
-
-        <h2 className="font-heading text-xl font-bold mb-1" style={{ color: "var(--fg)" }}>Simulation Complete!</h2>
-        <p className="text-sm mb-1" style={{ color: "var(--fg-muted)" }}>
-          {optimalCount} of {scenario.steps.length} optimal decisions
-        </p>
-        <p className="text-xs mb-5" style={{ color: "var(--fg-muted)", opacity: 0.6 }}>
-          {finalScore >= 70
-            ? "🏆 Excellent! You're ready for certification."
-            : finalScore >= 40
-            ? "📈 Good effort! Review the decisions below."
-            : "💪 Keep practicing — real-world skills take time."}
-        </p>
-
-        <div className="w-full mb-5 space-y-2">
-          <p className="text-[10px] uppercase tracking-wider text-left mb-2" style={{ color: "var(--fg-muted)" }}>
-            🧭 Decision Review
+        {/* Title + context */}
+        <div>
+          <h2
+            className="font-heading font-extrabold leading-tight mb-1.5"
+            style={{ fontSize: "21px", color: "var(--fg)", letterSpacing: "-0.02em" }}
+          >
+            {scenario.title}
+          </h2>
+          <p className="text-xs leading-relaxed" style={{ color: "var(--fg-muted)", opacity: 0.7 }}>
+            {scenario.context}
           </p>
-          {responses.map((r, i) => (
-            <div
-              key={i}
-              className={`p-3 rounded-2xl border text-left ${r.wasOptimal ? "border-emerald-500/20 bg-emerald-500/5" : "border-red-500/20 bg-red-500/5"}`}
-            >
-              <p className="text-[10px] uppercase tracking-wider font-bold mb-1" style={{ color: "var(--fg-muted)" }}>
-                Step {i + 1}
-              </p>
-              <p className="text-[11px] font-medium mb-1.5 leading-snug" style={{ color: "var(--fg)" }}>
-                {r.scenarioTitle}
-              </p>
-              <div className="flex items-start gap-1.5">
-                <span className={`text-[10px] mt-0.5 shrink-0 ${r.wasOptimal ? "text-emerald-500" : "text-red-500"}`}>
-                  {r.wasOptimal ? "✓" : "✗"}
-                </span>
-                <div>
-                  <p className={`text-[10px] font-medium ${r.wasOptimal ? "text-emerald-500" : "text-red-500"}`}>
-                    You chose: {r.choiceText}
-                  </p>
-                  <p className="text-[10px] mt-0.5" style={{ color: "var(--fg-muted)" }}>{r.consequence}</p>
-                </div>
-              </div>
-            </div>
-          ))}
         </div>
 
+        {/* Scenario card */}
+        <div
+          className="rounded-2xl p-4 flex-1"
+          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}
+        >
+          <p
+            className="text-[10px] font-bold uppercase tracking-widest mb-2.5"
+            style={{ color: "var(--fg-muted)", opacity: 0.45 }}
+          >
+            🎬 The Situation
+          </p>
+          <p className="text-[13px] leading-[1.72]" style={{ color: "var(--fg)", opacity: 0.9 }}>
+            {scenario.scenario}
+          </p>
+        </div>
+
+        {/* What to expect */}
+        <div
+          className="rounded-2xl px-4 py-3"
+          style={{
+            background: "rgba(var(--secondary-rgb, 167,139,250), 0.07)",
+            border: "1px solid rgba(var(--secondary-rgb, 167,139,250), 0.2)",
+          }}
+        >
+          <p className="text-[11px] leading-relaxed" style={{ color: "var(--fg-muted)", opacity: 0.8 }}>
+            💬 Write freely — there are{" "}
+            <strong style={{ color: "var(--fg)" }}>no right or wrong answers</strong>. Your responses
+            help your instructor understand how you think.
+          </p>
+        </div>
+
+        {/* CTA */}
         <motion.button
           whileTap={{ scale: 0.97 }}
           whileHover={{ scale: 1.02 }}
-          onClick={() => onComplete(finalScore, responses)}
-          className={`w-full py-3.5 rounded-2xl font-heading font-bold text-sm flex items-center justify-center gap-2 ${
-            finalScore >= 70 ? "bg-emerald-500 text-white" : "bg-primary text-primary-foreground"
-          }`}
+          onClick={startConversation}
+          className="w-full py-4 rounded-2xl font-heading font-extrabold text-sm flex items-center justify-center gap-2 text-white"
+          style={{
+            background: "linear-gradient(135deg, var(--secondary, #a78bfa) 0%, var(--primary, #7c3aed) 100%)",
+            border: "none",
+          }}
         >
-          {finalScore >= 70 ? (
-            <>Get My Certificate <CheckCircle2 className="w-4 h-4" /></>
-          ) : (
-            <>See My Report <ArrowRight className="w-4 h-4" /></>
-          )}
+          Begin Simulation <ArrowRight className="w-4 h-4" />
         </motion.button>
       </motion.div>
     );
   }
 
-  // ── STEP VIEW ──
-  const step = scenario.steps[currentStep];
-  const progress = (currentStep / scenario.steps.length) * 100;
-  const totalSteps = scenario.steps.length;
+  // ── CONVERSATION ──────────────────────────────────────────────────────────────
+  if ((phase === "conversation" || phase === "thinking") && scenario) {
+    const answeredCount = history.length;
+    const isLast = currentQ?.index === scenario.totalQuestions - 1;
 
-  return (
-    <motion.div
-      key={currentStep}
-      initial={{ opacity: 0, x: 30 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -30 }}
-      className="flex-1 flex flex-col justify-center px-6 py-6 max-w-sm mx-auto w-full"
-    >
-      {/* Card chrome top bar */}
-      <div className="flex items-center justify-between mb-5 px-3 py-2 rounded-2xl"
-        style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
-        <span className="text-[10px] font-bold uppercase tracking-widest text-secondary">
-          Simulation · Step {currentStep + 1}/{totalSteps}
-        </span>
-        <div className="flex gap-1">
-          {Array.from({ length: totalSteps }).map((_, i) => (
-            <div key={i} className={`w-1 h-1 rounded-full ${i <= currentStep ? "bg-secondary" : ""}`}
-              style={i > currentStep ? { background: "var(--border)" } : {}} />
-          ))}
+    return (
+      <div className="flex-1 flex flex-col max-w-sm mx-auto w-full min-h-0">
+        {/* Header */}
+        <div
+          className="flex items-center justify-between px-5 pt-4 pb-2 shrink-0"
+        >
+          <div>
+            <p
+              className="text-[11px] font-bold uppercase tracking-widest mb-1.5"
+              style={{ color: "var(--secondary, #a78bfa)" }}
+            >
+              {scenario.title}
+            </p>
+            <ProgressTrack current={answeredCount} total={scenario.totalQuestions} />
+          </div>
         </div>
-      </div>
 
-      {/* Progress bar */}
-      <div className="mb-5">
-        <div className="h-1 rounded-full overflow-hidden" style={{ background: "var(--muted)" }}>
+        {/* Chat scroll area */}
+        <div
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto px-4 py-2 flex flex-col gap-3"
+          style={{ scrollbarWidth: "none" }}
+        >
+          {/* Scenario context pill */}
           <motion.div
-            className="h-full bg-gradient-to-r from-secondary to-primary rounded-full"
-            animate={{ width: `${progress}%` }}
-            transition={{ duration: 0.4 }}
-          />
-        </div>
-      </div>
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed"
+            style={{
+              background: "var(--muted)",
+              border: "1px solid var(--border)",
+              color: "var(--fg-muted)",
+              opacity: 0.65,
+            }}
+          >
+            <span
+              className="block text-[9px] font-bold uppercase tracking-widest mb-1"
+              style={{ opacity: 0.5 }}
+            >
+              Scenario
+            </span>
+            {scenario.scenario.slice(0, 110)}…
+          </motion.div>
 
-      {currentStep === 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-4 p-3 rounded-2xl"
+          {/* Past exchanges */}
+          {history.map((ex, i) => (
+            <div key={i} className="flex flex-col gap-2.5">
+              <Bubble role="ai" text={ex.questionText} animate={false} />
+              <Bubble role="learner" text={ex.learnerResponse} animate={false} />
+            </div>
+          ))}
+
+          {/* Current question */}
+          {currentQ && (
+            <Bubble
+              key={`q-${currentQ.index}`}
+              role="ai"
+              text={currentQ.text}
+              animate={animateLatest}
+            />
+          )}
+
+          {/* AI thinking dots */}
+          {phase === "thinking" && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="flex items-center gap-2.5"
+            >
+              <div
+                className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
+                style={{
+                  background: "linear-gradient(135deg, var(--secondary, #a78bfa), var(--primary, #7c3aed))",
+                }}
+              >
+                <Loader2 className="w-3 h-3 text-white" style={{ animation: "sim-spin 1s linear infinite" }} />
+              </div>
+              <div
+                className="flex gap-1 items-center px-3.5 py-2.5 rounded-2xl"
+                style={{ background: "var(--muted)", border: "1px solid var(--border)", borderRadius: "4px 18px 18px 18px" }}
+              >
+                {[0, 1, 2].map((i) => (
+                  <motion.div
+                    key={i}
+                    className="w-1.5 h-1.5 rounded-full"
+                    style={{ background: "var(--fg-muted)", opacity: 0.4 }}
+                    animate={{ opacity: [0.3, 0.9, 0.3], y: [0, -3, 0] }}
+                    transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.15 }}
+                  />
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </div>
+
+        {/* Input area */}
+        <AnimatePresence>
+          {currentQ && phase === "conversation" && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              className="px-4 pb-5 pt-3 shrink-0"
+              style={{ borderTop: "1px solid var(--border)" }}
+            >
+              <AutoTextarea
+                value={inputValue}
+                onChange={setInputValue}
+                placeholder="Write your response… no right or wrong answer."
+                disabled={phase !== "conversation"}
+                onSubmit={handleSubmit}
+              />
+              <div className="flex items-center justify-between mt-2.5">
+                <p
+                  className="text-[10px]"
+                  style={{ color: "var(--fg-muted)", opacity: 0.4, letterSpacing: "0.04em" }}
+                >
+                  {isLast ? "Last question" : `${scenario.totalQuestions - answeredCount - 1} more after this`}
+                  {" · "}⌘↵ to send
+                </p>
+                <motion.button
+                  whileTap={{ scale: 0.95 }}
+                  whileHover={inputValue.trim() ? { scale: 1.05 } : {}}
+                  onClick={handleSubmit}
+                  disabled={!inputValue.trim()}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl font-heading font-bold text-xs"
+                  style={{
+                    background: inputValue.trim()
+                      ? "linear-gradient(135deg, var(--secondary, #a78bfa), var(--primary, #7c3aed))"
+                      : "var(--muted)",
+                    color: inputValue.trim() ? "white" : "var(--fg-muted)",
+                    border: "none",
+                    opacity: inputValue.trim() ? 1 : 0.4,
+                    transition: "all 0.2s",
+                    cursor: inputValue.trim() ? "pointer" : "default",
+                  }}
+                >
+                  {isLast ? <>Finish <ChevronRight className="w-3.5 h-3.5" /></> : <>Send <Send className="w-3 h-3" /></>}
+                </motion.button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  }
+
+  // ── DONE ──────────────────────────────────────────────────────────────────────
+  if (phase === "done") {
+    return (
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="flex-1 flex flex-col items-center px-5 py-6 gap-4 max-w-sm mx-auto w-full text-center overflow-y-auto"
+      >
+        <motion.span
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          transition={{ type: "spring", stiffness: 280, delay: 0.1 }}
+          className="text-5xl"
+        >
+          🧠
+        </motion.span>
+
+        <div>
+          <h2
+            className="font-heading font-extrabold mb-2"
+            style={{ fontSize: "22px", color: "var(--fg)", letterSpacing: "-0.02em" }}
+          >
+            Simulation Complete
+          </h2>
+          <p className="text-xs leading-relaxed" style={{ color: "var(--fg-muted)", opacity: 0.75 }}>
+            Your responses have been saved. Your instructor will review how you approached the scenario —
+            there was nothing to score here, just your thinking.
+          </p>
+        </div>
+
+        {/* Response summary */}
+        <div
+          className="w-full rounded-2xl overflow-hidden"
           style={{ background: "var(--muted)", border: "1px solid var(--border)" }}
         >
-          <p className="text-[10px] text-secondary uppercase tracking-wider font-bold mb-1">🎯 Scenario</p>
-          <p className="text-xs leading-relaxed" style={{ color: "var(--fg-muted)" }}>{scenario.context}</p>
-        </motion.div>
-      )}
-
-      {currentStep === 0 && (
-        <p className="text-[10px] uppercase tracking-widest mb-2 font-bold" style={{ color: "var(--fg-muted)", opacity: 0.6 }}>
-          {scenario.title}
-        </p>
-      )}
-
-      <h2 className="font-heading text-lg font-bold mb-5 leading-snug" style={{ color: "var(--fg)" }}>
-        {step.situation}
-      </h2>
-
-      <div className="space-y-2.5">
-        {step.choices.map((choice, i) => {
-          const isSelected = selectedChoice === i;
-          const isOtherSelected = selectedChoice !== null && selectedChoice !== i;
-          const showFeedback = showConsequence && isSelected;
-
-          return (
-            <div key={i}>
-              <motion.button
-                whileTap={selectedChoice === null ? { scale: 0.98 } : {}}
-                onClick={() => handleChoiceSelect(i)}
-                disabled={selectedChoice !== null}
-                className={`w-full text-left px-4 py-3.5 rounded-2xl border text-sm font-bold transition-all ${
-                  isSelected
-                    ? choice.isOptimal
-                      ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-500"
-                      : "border-red-500/60 bg-red-500/10 text-red-500"
-                    : isOtherSelected
-                    ? "opacity-30"
-                    : "hover:border-secondary/40 hover:bg-secondary/5"
-                }`}
-                style={!isSelected && !isOtherSelected
-                  ? { borderColor: "var(--border)", background: "var(--muted)", color: "var(--fg)" }
-                  : isOtherSelected
-                  ? { borderColor: "var(--border)", background: "var(--muted)" }
-                  : {}}
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-[10px] font-bold shrink-0 border ${
-                      isSelected
-                        ? choice.isOptimal
-                          ? "bg-emerald-500 text-white border-transparent"
-                          : "bg-red-500 text-white border-transparent"
-                        : ""
-                    }`}
-                    style={!isSelected ? { background: "var(--bg)", borderColor: "var(--border)", color: "var(--fg-muted)" } : {}}
-                  >
-                    {String.fromCharCode(65 + i)}
-                  </span>
-                  <span>{choice.text}</span>
-                  {isSelected && (
-                    <span className="ml-auto shrink-0">
-                      {choice.isOptimal
-                        ? <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                        : <XCircle className="w-4 h-4 text-red-500" />}
-                    </span>
-                  )}
-                </div>
-              </motion.button>
-
-              <AnimatePresence>
-                {showFeedback && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0, y: -4 }}
-                    animate={{ opacity: 1, height: "auto", y: 0 }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.3 }}
-                    className={`mt-2 px-4 py-3 rounded-2xl text-xs leading-relaxed border ${
-                      choice.isOptimal
-                        ? "bg-emerald-500/5 border-emerald-500/20 text-emerald-500"
-                        : "bg-red-500/5 border-red-500/20 text-red-500"
-                    }`}
-                  >
-                    <span className="font-bold uppercase tracking-widest text-[9px] block mb-1 opacity-60">
-                      {choice.isOptimal ? "✓ Great decision" : "✗ Suboptimal choice"}
-                    </span>
-                    {choice.consequence}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+          <div
+            className="px-4 py-2.5"
+            style={{ borderBottom: "1px solid var(--border)" }}
+          >
+            <p className="text-[10px] font-bold uppercase tracking-widest text-left" style={{ color: "var(--fg-muted)", opacity: 0.45 }}>
+              Your responses
+            </p>
+          </div>
+          {history.map((ex, i) => (
+            <div
+              key={i}
+              className="px-4 py-3 text-left"
+              style={{ borderBottom: i < history.length - 1 ? "1px solid var(--border)" : "none" }}
+            >
+              <p className="text-[10px] mb-1 font-medium" style={{ color: "var(--fg-muted)", opacity: 0.55 }}>
+                Q{i + 1} · {ex.questionText.length > 65 ? ex.questionText.slice(0, 65) + "…" : ex.questionText}
+              </p>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--fg)" }}>
+                {ex.learnerResponse.length > 100
+                  ? ex.learnerResponse.slice(0, 100) + "…"
+                  : ex.learnerResponse}
+              </p>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      </motion.div>
+    );
+  }
 
-      {showConsequence && (
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="text-[10px] text-center mt-4 uppercase tracking-widest"
-          style={{ color: "var(--fg-muted)", opacity: 0.4 }}
-        >
-          {currentStep + 1 < totalSteps ? "Moving to next step..." : "Calculating your score..."}
-        </motion.p>
-      )}
-    </motion.div>
-  );
+  return null;
 };
 
 export default Simulation;
 export type { SimulationResponse };
+
+// Inject keyframes once
+if (typeof document !== "undefined" && !document.getElementById("sim-keyframes")) {
+  const s = document.createElement("style");
+  s.id = "sim-keyframes";
+  s.textContent = `
+    @keyframes sim-blink { 50% { opacity: 0; } }
+    @keyframes sim-spin { to { transform: rotate(360deg); } }
+  `;
+  document.head.appendChild(s);
+}

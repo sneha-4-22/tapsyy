@@ -980,7 +980,10 @@ const CourseEditor = () => {
           <div
             ref={scrollRef}
             className="flex-1 overflow-x-auto overflow-y-auto px-[calc(50vw-210px)] scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-            style={{ paddingTop: "5rem", paddingBottom: "5rem" }}
+            style={{ 
+  paddingTop: analyticsOpen && selectedFilter !== "all" && sessions.some(s => s.simulationResponses && s.simulationResponses.length > 0) ? "0" : "5rem", 
+  paddingBottom: "5rem" 
+}}
           >
             {/* Simulation panel — only for individual learner */}
             <AnimatePresence>
@@ -990,7 +993,7 @@ const CourseEditor = () => {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.2 }}
-                  className="flex justify-center mb-6 pt-6 px-4"
+                  style={{ paddingTop: "0", paddingBottom: "5rem" }}
                 >
                   <div style={{ width: "640px" }}>
                     <SimulationAnalyticsPanel sessions={sessions} selectedFilter={selectedFilter} />

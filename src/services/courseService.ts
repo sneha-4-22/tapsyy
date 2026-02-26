@@ -290,3 +290,22 @@ export const getAllCoursesAnalytics = async (userId: string) => {
     return [];
   }
 };
+export const saveSimulationScenario = async (courseId: string, scenario: object): Promise<void> => {
+  try {
+    await db.updateDocument(DB_ID, COURSES_COL, courseId, {
+      simulationScenario: JSON.stringify(scenario),
+    });
+  } catch (e) {
+    console.warn("Simulation scenario save failed:", e);
+  }
+};
+
+export const getSimulationScenario = async (courseId: string): Promise<object | null> => {
+  try {
+    const doc = await db.getDocument(DB_ID, COURSES_COL, courseId);
+    if (!doc.simulationScenario) return null;
+    return JSON.parse(doc.simulationScenario);
+  } catch {
+    return null;
+  }
+};

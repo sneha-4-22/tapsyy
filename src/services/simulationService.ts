@@ -1,4 +1,5 @@
 import type { CardContentSummary } from "@/components/Assessment";
+import { saveSimulationScenario, getSimulationScenario } from "@/services/courseService";
 
 
 export interface SimulationScenario {
@@ -60,8 +61,16 @@ const callGemini = async (prompt: string, maxTokens = 800): Promise<string> => {
 
 export const generateSimulation = async (
   topic: string,
-  courseCards: CardContentSummary[]
+  courseCards: CardContentSummary[],
+  courseId?: string
 ): Promise<{ scenario: SimulationScenario }> => {
+
+  // Check if already stored
+  if (courseId) {
+    const stored = await getSimulationScenario(courseId);
+    if (stored) return { scenario: stored as SimulationScenario };
+  }
+
   const contentSummary = buildContentSummary(courseCards);
 
   const prompt = `You are designing a real-world simulation scenario for a microlearning course on: "${topic}"
@@ -99,15 +108,17 @@ CRITICAL: Return ONLY the raw JSON object. No markdown. No backticks. No explana
     // Extract JSON object if there's extra text around it
     const parsed = JSON.parse(cleaned);
 
-    return {
-      scenario: {
+    const scenario: SimulationScenario = {
         title: parsed.title ?? `${topic} — Real-World Scenario`,
         context: parsed.context ?? `A complex ${topic} situation requires your judgment.`,
         scenario: parsed.scenario ?? `You are a professional navigating a critical ${topic} challenge. The situation involves competing priorities, limited information, and real consequences. Your team is looking to you for direction.`,
         openingQuestion: parsed.openingQuestion ?? `How would you approach this situation, and what factors matter most to you?`,
-        totalQuestions: Math.min(6, Math.max(3, Number(parsed.totalQuestions) || 4)),
-      },
+        totalQuestions: Math.min(4, Math.max(3, Number(parsed.totalQuestions) || 4)),
     };
+
+    if (courseId) await saveSimulationScenario(courseId, scenario);
+    return { scenario };
+
   } catch (err) {
     console.warn("generateSimulation failed, using fallback:", err);
     return {
@@ -164,7 +175,7 @@ Write ONE sharp follow-up question (1–2 sentences) that:
 Return ONLY the question text. Nothing else.`;
 
   try {
-    return await callGemini(prompt, 500);
+    return await callGemini(prompt, 1000);
   } catch {
     const fallbacks = [
       "What assumption is your approach built on, and how certain are you it holds?",

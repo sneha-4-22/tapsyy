@@ -15,6 +15,7 @@ interface SimulationProps {
   courseTitle: string;
   courseTopic: string;
   courseCards: CardContentSummary[];
+  courseId: string;
   onComplete: (responses: SimulationResponse[]) => void;
 }
 
@@ -182,7 +183,7 @@ const ProgressTrack = ({ current, total }: { current: number; total: number }) =
 
 // ─── Main Simulation Component ────────────────────────────────────────────────
 
-const Simulation = ({ courseTitle, courseTopic, courseCards, onComplete }: SimulationProps) => {
+const Simulation = ({ courseTitle, courseTopic, courseCards, courseId, onComplete }: SimulationProps) => {
   type Phase = "loading" | "intro" | "conversation" | "thinking" | "done";
 
   const [phase, setPhase] = useState<Phase>("loading");
@@ -196,7 +197,7 @@ const Simulation = ({ courseTitle, courseTopic, courseCards, onComplete }: Simul
 
   // Load scenario
   useEffect(() => {
-    generateSimulation(courseTopic, courseCards).then(({ scenario: s }) => {
+    generateSimulation(courseTopic, courseCards, courseId).then(({ scenario: s }) => {
       setScenario(s);
       setPhase("intro");
     });

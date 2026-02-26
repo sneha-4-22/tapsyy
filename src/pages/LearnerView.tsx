@@ -844,6 +844,7 @@ const LearnerView = () => {
               courseTitle={course.title}
               courseTopic={course.topic || course.title}
               courseCards={courseCardContent}
+              courseId={course.id}
               onComplete={handleSimulationComplete}
             />
           </div>

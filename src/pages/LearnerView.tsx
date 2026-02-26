@@ -531,22 +531,18 @@ const LearnerView = () => {
     setCurrent(0);
     setPhase("learning");
   };
-
-  // ── UPDATED: post-assessment → simulation (not report) ──
   const handlePostAssessmentComplete = (score: number) => {
     setPostScore(score);
-    setPhase("simulation");
+    if (score >= 70) {
+    setPhase("certificate");
+  } else {
+    setPhase("report");
+  }
   };
-
-  // ── NEW: simulation complete handler ──
   const handleSimulationComplete = (score: number, responses: SimulationResponse[]) => {
     setSimulationScore(score);
     setSimulationResponses(responses);
-    if (score >= 70) {
-      setPhase("certificate");
-    } else {
-      setPhase("report");
-    }
+    setPhase("post-assessment");
   };
 
   const goNext = () => {
@@ -556,7 +552,7 @@ const LearnerView = () => {
     setCurrent(nextIdx);
     if (nextIdx >= adaptiveCards.length) {
       setShowConfetti(true);
-      setPhase("post-assessment");
+      setPhase("simulation");
     }
   };
 
@@ -975,11 +971,11 @@ const LearnerView = () => {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {preScore !== null && (
-            <span className="text-xs text-muted-foreground hidden sm:flex items-center gap-1">
+          {/* {preScore !== null && (
+            <span className="text-xs text-muted-foreground flex items-center gap-1">
               Pre: <span className="text-primary font-medium">{preScore}%</span>
             </span>
-          )}
+          )} */}
           <div className="flex items-center rounded-xl p-1" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
             <button onClick={() => setViewMode("vertical")} title="Vertical Flow"
               className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${viewMode === "vertical" ? "bg-primary text-primary-foreground shadow-lg" : "text-muted-foreground hover:text-foreground"}`}>

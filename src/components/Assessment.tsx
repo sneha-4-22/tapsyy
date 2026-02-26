@@ -6,9 +6,9 @@ export interface AssessmentQuestion {
   question: string;
   options: string[];
   correctIndex: number;
-  sourceCardIndex: number;   
-  sourceCardType: string;   
-  conceptTag: string;     
+  sourceCardIndex: number;
+  sourceCardType: string;
+  conceptTag: string;
 }
 export interface CardContentSummary {
   type: string;
@@ -25,7 +25,7 @@ interface AssessmentProps {
   type: "pre" | "post";
   preScore?: number;
   onComplete: (score: number, answers: number[], questions: AssessmentQuestion[]) => void;
-  cachedQuestions?: AssessmentQuestion[]; 
+  cachedQuestions?: AssessmentQuestion[];
   courseCards?: CardContentSummary[];
 }
 
@@ -35,9 +35,7 @@ export const generateAssessmentFromContent = async (
   topic: string,
   courseCards: CardContentSummary[]
 ): Promise<AssessmentQuestion[]> => {
-
   const contentParts: string[] = [];
-
   courseCards.forEach((card, idx) => {
     if (card.type === "info" && card.title) {
       contentParts.push(`[Card ${idx + 1} - Concept] "${card.title}": ${card.body ?? ""}`);
@@ -67,8 +65,8 @@ export const generateAssessmentFromContent = async (
         contents: [
           {
             parts: [
-              {            
-text: `You are creating a knowledge assessment for a microlearning course on: "${topic}"
+              {
+                text: `You are creating a knowledge assessment for a microlearning course on: "${topic}"
 
 This course has ${totalCards} cards. Here is the complete course content:
 
@@ -96,7 +94,7 @@ Return ONLY a valid JSON array, no markdown, no explanation:
     "sourceCardType": "info",
     "conceptTag": "Short topic label (2-4 words)"
   }
-]`
+]`,
               },
             ],
           },
@@ -112,14 +110,14 @@ Return ONLY a valid JSON array, no markdown, no explanation:
   const parsed = JSON.parse(cleaned);
 
   return parsed.map((q: any, i: number) => ({
-  question: q.question ?? "",
-  options: q.options ?? [],
-  correctIndex: q.correctIndex ?? 0,
-  sourceCardIndex: q.sourceCardIndex ?? i % totalCards,
-  sourceCardType: q.sourceCardType ?? "info",
-  conceptTag: q.conceptTag ?? topic,
-}));
-}
+    question: q.question ?? "",
+    options: q.options ?? [],
+    correctIndex: q.correctIndex ?? 0,
+    sourceCardIndex: q.sourceCardIndex ?? i % totalCards,
+    sourceCardType: q.sourceCardType ?? "info",
+    conceptTag: q.conceptTag ?? topic,
+  }));
+};
 
 export const generateAssessmentQuestions = async (
   topic: string
@@ -137,7 +135,7 @@ export const generateAssessmentQuestions = async (
                 text: `Generate 5 multiple-choice questions to assess foundational knowledge of: "${topic}"
 
 Rules:
-- Each question has exactly 4 options (A, B, C, D)  
+- Each question has exactly 4 options (A, B, C, D)
 - One clearly correct answer per question
 - Practical, not trivial
 
@@ -163,7 +161,7 @@ const ScoreRing = ({ score, size = 80 }: { score: number; size?: number }) => {
   const color = score >= 80 ? "#4ade80" : score >= 50 ? "#fbbf24" : "#f87171";
   return (
     <svg width={size} height={size} className="-rotate-90">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={8} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(128,128,128,0.15)" strokeWidth={8} />
       <motion.circle
         cx={size / 2} cy={size / 2} r={r} fill="none"
         stroke={color} strokeWidth={8} strokeLinecap="round"
@@ -240,20 +238,22 @@ const Assessment = ({
     }, 350);
   };
 
+  // ── LOADING STATE ──
   if (loading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 py-12">
         <motion.div
           animate={{ scale: [1, 1.15, 1] }}
           transition={{ repeat: Infinity, duration: 1.5 }}
-          className="w-14 h-14 rounded-full bg-primary/15 flex items-center justify-center"
+          className="w-14 h-14 rounded-2xl flex items-center justify-center"
+          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}
         >
           <Brain className="w-6 h-6 text-primary" />
         </motion.div>
-        <p className="text-sm text-muted-foreground text-center">
+        <p className="font-heading text-sm font-bold text-center" style={{ color: "var(--fg)" }}>
           {type === "pre" ? "Analysing course content..." : "Preparing final assessment..."}
         </p>
-        <p className="text-xs text-muted-foreground/50 text-center">
+        <p className="text-xs text-center" style={{ color: "var(--fg-muted)" }}>
           {type === "pre" ? "Building your personalised quiz" : "Same questions, see your growth"}
         </p>
         <div className="flex gap-1">
@@ -270,87 +270,117 @@ const Assessment = ({
     );
   }
 
-  if (showResult) {
-    const correct = selectedAnswers.filter((ans, i) => ans === questions[i].correctIndex).length;
-    const scoreColor = finalScore >= 80 ? "text-emerald-400" : finalScore >= 50 ? "text-amber-400" : "text-red-400";
-
-    if (type === "pre") {
-      return (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="flex-1 flex flex-col items-center justify-center px-6 py-8 text-center max-w-sm mx-auto w-full"
-        >
-          <motion.span
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: "spring", stiffness: 260 }}
-            className="text-5xl block mb-4"
-          >
-            ✅
-          </motion.span>
-          <h2 className="font-heading text-xl font-bold mb-2">Pre-check done!</h2>
-          <p className="text-sm text-muted-foreground mb-2">
-            We've mapped your current understanding.
-          </p>
-          <p className="text-xs text-muted-foreground/60 mb-8">
-            Your results will be revealed after you complete the course 🎯
-          </p>
-          <div className="w-full mb-6 p-3 rounded-xl bg-primary/5 border border-primary/15 text-left">
-            <p className="text-xs text-primary font-medium mb-1">✨ Personalised Learning Activated</p>
-            <p className="text-xs text-muted-foreground">
-              Based on your responses, we'll tailor your learning path for maximum impact.
-            </p>
+  // ── RESULT: PRE ──
+  if (showResult && type === "pre") {
+    return (
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="flex-1 flex flex-col items-center justify-center px-6 py-8 text-center max-w-sm mx-auto w-full"
+      >
+        {/* Card chrome bar */}
+        <div className="w-full flex items-center justify-between mb-6 px-1 py-2 rounded-2xl"
+          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+          <span className="text-[10px] font-bold uppercase tracking-widest ml-3" style={{ color: "var(--fg-muted)" }}>
+            Pre-Assessment
+          </span>
+          <div className="flex gap-1 mr-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="w-1 h-1 rounded-full bg-primary" />
+            ))}
           </div>
-          <motion.button
-            whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.02 }}
-            onClick={() => onComplete(finalScore, selectedAnswers, questions)}
-            className="w-full py-3.5 rounded-2xl bg-primary text-black font-heading font-bold text-sm flex items-center justify-center gap-2"
-          >
-            Start Learning <ArrowRight className="w-4 h-4" />
-          </motion.button>
-        </motion.div>
-      );
-    }
+        </div>
+
+        <motion.span
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          transition={{ type: "spring", stiffness: 260 }}
+          className="text-5xl block mb-4"
+        >
+          ✅
+        </motion.span>
+        <h2 className="font-heading text-xl font-bold mb-2" style={{ color: "var(--fg)" }}>Pre-check done!</h2>
+        <p className="text-sm mb-2" style={{ color: "var(--fg-muted)" }}>
+          We've mapped your current understanding.
+        </p>
+        <p className="text-xs mb-8" style={{ color: "var(--fg-muted)", opacity: 0.6 }}>
+          Your results will be revealed after you complete the course 🎯
+        </p>
+        <div className="w-full mb-6 p-3 rounded-2xl text-left"
+          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+          <p className="text-xs font-bold mb-1 text-primary">✨ Personalised Learning Activated</p>
+          <p className="text-xs" style={{ color: "var(--fg-muted)" }}>
+            Based on your responses, we'll tailor your learning path for maximum impact.
+          </p>
+        </div>
+        <motion.button
+          whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.02 }}
+          onClick={() => onComplete(finalScore, selectedAnswers, questions)}
+          className="w-full py-3.5 rounded-2xl bg-primary text-primary-foreground font-heading font-bold text-sm flex items-center justify-center gap-2"
+        >
+          Start Learning <ArrowRight className="w-4 h-4" />
+        </motion.button>
+      </motion.div>
+    );
+  }
+
+  // ── RESULT: POST ──
+  if (showResult && type === "post") {
+    const correct = selectedAnswers.filter((ans, i) => ans === questions[i].correctIndex).length;
+    const scoreColor = finalScore >= 80 ? "text-emerald-500" : finalScore >= 50 ? "text-amber-500" : "text-red-500";
 
     return (
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="flex-1 flex flex-col items-center px-6 pt-10 pb-8 text-center max-w-sm mx-auto w-full overflow-y-auto"
+        className="flex-1 flex flex-col items-center px-6 pt-6 pb-8 text-center max-w-sm mx-auto w-full overflow-y-auto"
       >
-        <div className="relative mb-4 mt-2">
+        {/* Card chrome bar */}
+        <div className="w-full flex items-center justify-between mb-6 px-3 py-2 rounded-2xl"
+          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+          <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: "var(--fg-muted)" }}>
+            Final Assessment
+          </span>
+          <div className="flex gap-1">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="w-1 h-1 rounded-full bg-primary" />
+            ))}
+          </div>
+        </div>
+
+        <div className="relative mb-4">
           <ScoreRing score={finalScore} size={100} />
           <div className="absolute inset-0 flex items-center justify-center">
             <span className={`font-heading font-bold text-2xl ${scoreColor}`}>{finalScore}%</span>
           </div>
         </div>
-        <h2 className="font-heading text-xl font-bold mb-1">Assessment Complete!</h2>
-        <p className="text-sm text-muted-foreground mb-4">
+        <h2 className="font-heading text-xl font-bold mb-1" style={{ color: "var(--fg)" }}>Assessment Complete!</h2>
+        <p className="text-sm mb-4" style={{ color: "var(--fg-muted)" }}>
           {correct} out of {questions.length} correct
         </p>
 
         {preScore !== undefined && (
-          <div className="mb-5 p-4 rounded-xl bg-white/[0.04] border border-white/[0.08] w-full text-left">
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-3">📊 Learning Growth</p>
+          <div className="mb-5 p-4 rounded-2xl w-full text-left"
+            style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+            <p className="text-[10px] uppercase tracking-wider mb-3" style={{ color: "var(--fg-muted)" }}>📊 Learning Growth</p>
             <div className="flex items-center gap-3">
               <div className="text-center flex-1">
-                <div className="text-2xl font-heading font-bold text-muted-foreground">{preScore}%</div>
-                <div className="text-[9px] text-muted-foreground/60 mt-0.5">Before course</div>
+                <div className="text-2xl font-heading font-bold" style={{ color: "var(--fg-muted)" }}>{preScore}%</div>
+                <div className="text-[9px] mt-0.5" style={{ color: "var(--fg-muted)", opacity: 0.6 }}>Before course</div>
               </div>
               <div className="flex flex-col items-center px-2">
-                <div className={`text-base font-heading font-bold ${finalScore > preScore ? "text-emerald-400" : finalScore === preScore ? "text-amber-400" : "text-red-400"}`}>
+                <div className={`text-base font-heading font-bold ${finalScore > preScore ? "text-emerald-500" : finalScore === preScore ? "text-amber-500" : "text-red-500"}`}>
                   {finalScore > preScore ? `+${finalScore - preScore}%` : finalScore === preScore ? "→" : `${finalScore - preScore}%`}
                 </div>
-                <div className="text-muted-foreground/30 text-xs">→</div>
+                <div className="text-xs" style={{ color: "var(--fg-muted)", opacity: 0.3 }}>→</div>
               </div>
               <div className="text-center flex-1">
                 <div className={`text-2xl font-heading font-bold ${scoreColor}`}>{finalScore}%</div>
-                <div className="text-[9px] text-muted-foreground/60 mt-0.5">After course</div>
+                <div className="text-[9px] mt-0.5" style={{ color: "var(--fg-muted)", opacity: 0.6 }}>After course</div>
               </div>
             </div>
             {finalScore > preScore && (
-              <p className="text-xs text-emerald-400 text-center mt-3 font-medium">
+              <p className="text-xs text-emerald-500 text-center mt-3 font-medium">
                 🚀 {finalScore - preScore}% improvement! Great job!
               </p>
             )}
@@ -358,25 +388,24 @@ const Assessment = ({
         )}
 
         <div className="w-full mb-5 space-y-2">
-          <p className="text-[10px] text-muted-foreground uppercase tracking-wider text-left mb-2">📝 Question Review</p>
+          <p className="text-[10px] uppercase tracking-wider text-left mb-2" style={{ color: "var(--fg-muted)" }}>
+            📝 Question Review
+          </p>
           {questions.map((q, i) => {
             const userAns = selectedAnswers[i];
             const isCorrect = userAns === q.correctIndex;
             return (
-              <div
-                key={i}
-                className={`p-3 rounded-xl border text-left ${isCorrect ? "border-emerald-500/20 bg-emerald-500/5" : "border-red-500/20 bg-red-500/5"}`}
-              >
-                <p className="text-[11px] font-medium text-foreground mb-1.5 leading-snug">{q.question}</p>
+              <div key={i} className={`p-3 rounded-2xl border text-left ${isCorrect ? "border-emerald-500/20 bg-emerald-500/5" : "border-red-500/20 bg-red-500/5"}`}>
+                <p className="text-[11px] font-medium mb-1.5 leading-snug" style={{ color: "var(--fg)" }}>{q.question}</p>
                 <div className="flex items-start gap-1.5">
-                  <span className={`text-[10px] mt-0.5 ${isCorrect ? "text-emerald-400" : "text-red-400"}`}>
+                  <span className={`text-[10px] mt-0.5 ${isCorrect ? "text-emerald-500" : "text-red-500"}`}>
                     {isCorrect ? "✓" : "✗"}
                   </span>
                   <div>
                     {!isCorrect && (
-                      <p className="text-[10px] text-red-400">You: {q.options[userAns] ?? "—"}</p>
+                      <p className="text-[10px] text-red-500">You: {q.options[userAns] ?? "—"}</p>
                     )}
-                    <p className="text-[10px] text-emerald-400">Correct: {q.options[q.correctIndex]}</p>
+                    <p className="text-[10px] text-emerald-500">Correct: {q.options[q.correctIndex]}</p>
                   </div>
                 </div>
               </div>
@@ -387,7 +416,7 @@ const Assessment = ({
         <motion.button
           whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.02 }}
           onClick={() => onComplete(finalScore, selectedAnswers, questions)}
-          className="w-full py-3.5 rounded-2xl bg-primary text-black font-heading font-bold text-sm flex items-center justify-center gap-2"
+          className="w-full py-3.5 rounded-2xl bg-primary text-primary-foreground font-heading font-bold text-sm flex items-center justify-center gap-2"
         >
           See My Full Report <Target className="w-4 h-4" />
         </motion.button>
@@ -395,6 +424,7 @@ const Assessment = ({
     );
   }
 
+  // ── QUESTION VIEW ──
   const q = questions[current];
   const progress = (current / questions.length) * 100;
 
@@ -406,14 +436,23 @@ const Assessment = ({
       exit={{ opacity: 0, x: -30 }}
       className="flex-1 flex flex-col justify-center px-6 py-6 max-w-sm mx-auto w-full"
     >
-      <div className="mb-5">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-[10px] uppercase tracking-widest text-primary font-medium">
-            {type === "pre" ? "Pre-Assessment" : "Post-Assessment"} · Q{current + 1}/{questions.length}
-          </span>
-          <span className="text-[10px] text-muted-foreground">{Math.round(progress)}%</span>
+      {/* Card chrome top bar */}
+      <div className="flex items-center justify-between mb-5 px-3 py-2 rounded-2xl"
+        style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+        <span className="text-[10px] font-bold uppercase tracking-widest text-primary">
+          {type === "pre" ? "Pre-Assessment" : "Post-Assessment"} · Q{current + 1}/{questions.length}
+        </span>
+        <div className="flex gap-1">
+          {Array.from({ length: Math.min(questions.length, 5) }).map((_, i) => (
+            <div key={i} className={`w-1 h-1 rounded-full ${i <= current ? "bg-primary" : ""}`}
+              style={i > current ? { background: "var(--border)" } : {}} />
+          ))}
         </div>
-        <div className="h-1 bg-white/[0.06] rounded-full overflow-hidden">
+      </div>
+
+      {/* Progress bar */}
+      <div className="mb-5">
+        <div className="h-1 rounded-full overflow-hidden" style={{ background: "var(--muted)" }}>
           <motion.div
             className="h-full bg-gradient-to-r from-primary to-secondary rounded-full"
             animate={{ width: `${progress}%` }}
@@ -421,11 +460,13 @@ const Assessment = ({
           />
         </div>
         {type === "pre" && (
-          <p className="text-[9px] text-muted-foreground/50 mt-2 text-center">Answer honestly — no right or wrong yet</p>
+          <p className="text-[9px] mt-2 text-center" style={{ color: "var(--fg-muted)", opacity: 0.5 }}>
+            Answer honestly — no right or wrong yet
+          </p>
         )}
       </div>
 
-      <h2 className="font-heading text-lg font-bold mb-5 leading-snug">
+      <h2 className="font-heading text-lg font-bold mb-5 leading-snug" style={{ color: "var(--fg)" }}>
         {q.question.replace(/\*+([^*]+)\*+/g, "$1")}
       </h2>
 
@@ -437,13 +478,19 @@ const Assessment = ({
               key={i}
               whileTap={selectedNow === null ? { scale: 0.98 } : {}}
               onClick={() => handleSelect(i)}
-              className={`w-full text-left px-4 py-3 rounded-2xl border text-sm transition-all ${
+              className={`w-full text-left px-4 py-3.5 rounded-2xl border text-sm font-bold transition-all flex items-center gap-3 ${
                 isSelected
                   ? "border-primary/60 bg-primary/10 text-primary"
-                  : "border-white/[0.08] text-foreground hover:border-primary/40 hover:bg-primary/5 cursor-pointer"
+                  : "hover:border-primary/40 hover:bg-primary/5"
               } ${selectedNow !== null && !isSelected ? "opacity-40" : ""}`}
+              style={!isSelected ? { borderColor: "var(--border)", background: "var(--muted)", color: "var(--fg)" } : {}}
             >
-              <span className="mr-2 text-muted-foreground">{String.fromCharCode(65 + i)}.</span>
+              <span
+                className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs border shrink-0 font-bold ${isSelected ? "bg-primary text-primary-foreground border-transparent" : ""}`}
+                style={!isSelected ? { background: "var(--bg)", borderColor: "var(--border)", color: "var(--fg-muted)" } : {}}
+              >
+                {String.fromCharCode(65 + i)}
+              </span>
               {opt.replace(/\*+([^*]+)\*+/g, "$1")}
             </motion.button>
           );

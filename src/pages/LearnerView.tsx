@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { toast } from "@/hooks/use-toast";
 import {
   Share2, Mail, ArrowRight, ChevronUp, ChevronDown,
   ChevronLeft, ChevronRight, Rows3, GalleryHorizontal, Star,
@@ -193,9 +194,9 @@ const selectAdaptiveCards = (
 };
 
 const LearningCurveReport = ({
-  preScore, postScore, courseName, onShare,
+  preScore, postScore, courseName, onShare, onCertificate,
 }: {
-  preScore: number; postScore: number; courseName: string; onShare: () => void;
+  preScore: number; postScore: number; courseName: string; onShare: () => void; onCertificate?: () => void;
 }) => {
   const improvement = postScore - preScore;
   const postColor = postScore >= 80 ? "text-emerald-400" : postScore >= 50 ? "text-amber-400" : "text-red-400";
@@ -295,6 +296,13 @@ const LearningCurveReport = ({
       >
         <Share2 className="w-4 h-4" /> Share this course
       </motion.button>
+      {onCertificate && postScore >= 70 && (
+        <motion.button whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.02 }} onClick={onCertificate}
+          className="w-full py-3.5 rounded-2xl font-heading font-bold text-sm flex items-center justify-center gap-2 mt-2"
+          style={{ background: "rgba(212,168,67,0.12)", border: "1px solid rgba(212,168,67,0.3)", color: "rgba(212,168,67,0.9)" }}>
+          🏆 View Certificate
+        </motion.button>
+      )}
     </motion.div>
   );
 };
@@ -533,11 +541,7 @@ const LearnerView = () => {
 
   const handlePostAssessmentComplete = (score: number) => {
     setPostScore(score);
-    if (score >= 70) {
-      setPhase("certificate");
-    } else {
-      setPhase("report");
-    }
+    setPhase("report");
   };
 
   const handleSimulationComplete = (responses: SimulationResponse[]) => {
@@ -584,7 +588,14 @@ const LearnerView = () => {
     }
   };
 
-  const handleShare = () => navigator.clipboard.writeText(window.location.href);
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast({ title: "Link copied! 🎉" });
+    } catch {
+      prompt("Copy this link:", window.location.href);
+    }
+  };
 
   const handlePollVote = async (card: CourseCard, optionIndex: number) => {
     if (pollVotes[card.id] !== undefined || votingCardId === card.id) return;
@@ -919,6 +930,7 @@ const LearnerView = () => {
               postScore={postScore ?? 0}
               courseName={course.title}
               onShare={handleShare}
+              onCertificate={postScore !== null && postScore >= 70 ? () => setPhase("certificate") : undefined}
             />
           </div>
         </div>

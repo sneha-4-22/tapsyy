@@ -3,7 +3,6 @@ import { motion } from "framer-motion";
 import { Play, Pause, Volume2, ExternalLink, Mic2, User } from "lucide-react";
 import { Client, Storage } from "appwrite";
 
-// ─── Platform detection ───────────────────────────────────────
 export type Platform = "Spotify" | "Apple Podcasts" | "YouTube" | "Google Podcasts" | "Amazon Music" | "Podcast";
 
 export const detectPlatform = (url: string | null | undefined): Platform => {
@@ -17,18 +16,15 @@ export const detectPlatform = (url: string | null | undefined): Platform => {
   return "Podcast";
 };
 
-// ─── Appwrite ─────────────────────────────────────────────────
 const client = new Client()
   .setEndpoint(import.meta.env.VITE_APPWRITE_ENDPOINT)
   .setProject(import.meta.env.VITE_APPWRITE_PROJECT_ID);
 const storage = new Storage(client);
 const BUCKET_ID = import.meta.env.VITE_APPWRITE_AUDIO_BUCKET_ID;
 
-// ─── Get audio download URL from Storage ─────────────────────
 const getAudioUrl = (audioFileId: string): string =>
   storage.getFileDownload(BUCKET_ID, audioFileId).toString();
 
-// ─── Props ────────────────────────────────────────────────────
 interface PodcastCardProps {
   topic: string;
   audioFileId: string | null;
@@ -47,7 +43,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
 
   const audioUrl = audioFileId ? getAudioUrl(audioFileId) : null;
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       cancelAnimationFrame(rafRef.current);
@@ -55,7 +50,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
     };
   }, []);
 
-  // ── Progress ticker ─────────────────────────────────────────
   const startTicker = () => {
     const tick = () => {
       const a = audioRef.current;
@@ -67,7 +61,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
     rafRef.current = requestAnimationFrame(tick);
   };
 
-  // ── Play / Pause ────────────────────────────────────────────
   const handlePlayPause = () => {
     if (!audioUrl) return;
 
@@ -102,7 +95,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
     }
   };
 
-  // ── Seek ─────────────────────────────────────────────────────
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
     const a = audioRef.current;
     if (!a || !a.duration) return;
@@ -118,7 +110,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
 
   return (
     <div className="flex flex-col items-center px-6 py-8 max-w-md mx-auto w-full">
-      {/* Label */}
       <div className="flex items-center gap-2 mb-2">
         <Volume2 className="w-4 h-4 text-secondary" />
         <span className="text-[11px] uppercase tracking-widest text-secondary font-medium">
@@ -126,14 +117,11 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
         </span>
       </div>
 
-      {/* Title */}
       <h2 className="font-heading text-xl md:text-2xl font-bold mb-8 text-center leading-snug">
         {topic}
       </h2>
 
-      {/* Avatars + waveform */}
       <div className="relative w-full flex justify-center items-center mb-8 h-28">
-        {/* Host */}
         <motion.div
           animate={status === "playing" ? { scale: [1, 1.08, 1] } : { scale: 1 }}
           transition={{ repeat: Infinity, duration: 1.6, ease: "easeInOut" }}
@@ -145,7 +133,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
           <Mic2 className="w-4 h-4 text-primary" />
         </motion.div>
 
-        {/* Waveform */}
         <div className="flex items-center gap-[3px]">
           {Array.from({ length: 14 }).map((_, i) => (
             <motion.div
@@ -167,7 +154,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
           ))}
         </div>
 
-        {/* Guest */}
         <motion.div
           animate={status === "playing" ? { scale: [1, 1.08, 1] } : { scale: 1 }}
           transition={{ repeat: Infinity, duration: 1.6, ease: "easeInOut", delay: 0.8 }}
@@ -180,7 +166,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
         </motion.div>
       </div>
 
-      {/* Error state — audio not generated */}
       {status === "error" && (
         <div className="w-full mb-6">
           {linkUrl ? (
@@ -208,7 +193,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
         </div>
       )}
 
-      {/* Seekbar */}
       {status !== "error" && (
         <div className="w-full mb-5">
           <div
@@ -229,7 +213,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
         </div>
       )}
 
-      {/* Play button */}
       {status !== "error" && (
         <motion.button
           whileTap={{ scale: 0.96 }}
@@ -268,7 +251,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
         </motion.button>
       )}
 
-      {/* Speaker labels */}
       <div className="flex justify-between w-full mt-5 text-[11px] text-muted-foreground">
         <div className="flex items-center gap-1.5">
           <div className="w-1.5 h-1.5 rounded-full bg-primary" />
@@ -280,7 +262,6 @@ const PodcastCard = ({ topic, audioFileId, linkUrl }: PodcastCardProps) => {
         </div>
       </div>
 
-      {/* Optional link */}
       {linkUrl && (
         <motion.a
           href={linkUrl}

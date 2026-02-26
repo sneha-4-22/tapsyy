@@ -15,6 +15,7 @@ const CARDS_COL = "cards";
 const SESSIONS_COL = "learner_sessions";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const toCourse = (doc: any): Course => ({
   id: doc.$id,
   title: doc.title,
@@ -29,7 +30,6 @@ const toCourse = (doc: any): Course => ({
   status: doc.status,
   theme: doc.theme,
   adaptiveMode: doc.adaptiveMode !== undefined ? doc.adaptiveMode : true,
-  // ── Assessment cache fields ──
   assessmentQuestions: doc.assessmentQuestions ?? undefined,
   assessmentCardCount: doc.assessmentCardCount ?? undefined,
   assessmentGeneratedAt: doc.assessmentGeneratedAt ?? undefined,
@@ -138,7 +138,6 @@ export const saveCards = async (
   await db.updateDocument(DB_ID, COURSES_COL, courseId, {
     cardCount: cards.length,
     status: "published",
-    // Naye cards add hue → cache invalidate karo
     assessmentQuestions: null,
     assessmentCardCount: null,
     assessmentGeneratedAt: null,
@@ -177,15 +176,6 @@ export const updateCourseAdaptiveMode = async (
 ): Promise<void> => {
   await db.updateDocument(DB_ID, COURSES_COL, courseId, { adaptiveMode });
 };
-
-// ════════════════════════════════════════════════════════════
-// ASSESSMENT QUESTION CACHE
-// ════════════════════════════════════════════════════════════
-
-/**
- * Cache se questions lo.
- * Agar cardCount change hua hai → stale cache → null return karo (regenerate hoga)
- */
 export const getAssessmentCache = async (
   courseId: string,
   currentCardCount: number
@@ -195,8 +185,6 @@ export const getAssessmentCache = async (
 
     const cachedCount = doc.assessmentCardCount;
     const cachedQuestions = doc.assessmentQuestions;
-
-    // Cache valid hai? cardCount same hona chahiye
     if (
       cachedQuestions &&
       cachedCount !== undefined &&
@@ -204,17 +192,12 @@ export const getAssessmentCache = async (
     ) {
       return JSON.parse(cachedQuestions);
     }
-
-    // Cache stale ya empty
     return null;
   } catch {
     return null;
   }
 };
 
-/**
- * Generated questions ko DB mein store karo
- */
 export const saveAssessmentCache = async (
   courseId: string,
   questions: import("@/components/Assessment").AssessmentQuestion[],
@@ -227,14 +210,10 @@ export const saveAssessmentCache = async (
       assessmentGeneratedAt: new Date().toISOString(),
     });
   } catch (e) {
-    // Non-fatal — learner ko affect mat karo
     console.warn("Assessment cache save failed (non-fatal):", e);
   }
 };
 
-// ════════════════════════════════════════════════════════════
-// ANALYTICS & SESSION TRACKING
-// ════════════════════════════════════════════════════════════
 
 export const trackLearnerSession = async (
   courseId: string,

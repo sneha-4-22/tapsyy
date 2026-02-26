@@ -1,6 +1,3 @@
-// src/components/CertificateView.tsx
-// Shown after simulation score >= 70%
-
 import { motion } from "framer-motion";
 import { Share2, ArrowRight, Award } from "lucide-react";
 
@@ -21,7 +18,6 @@ const CertificateView = ({
   onContinue,
   onShare,
 }: CertificateViewProps) => {
-  // Extract name from email (rahul@gmail.com → Rahul)
   const name = learnerEmail
     .split("@")[0]
     .replace(/[._-]/g, " ")
@@ -39,7 +35,6 @@ const CertificateView = ({
       animate={{ opacity: 1, scale: 1, y: 0 }}
       className="flex flex-col items-center px-6 py-8 max-w-sm mx-auto w-full text-center"
     >
-      {/* Trophy */}
       <motion.div
         initial={{ scale: 0, rotate: -20 }}
         animate={{ scale: 1, rotate: 0 }}
@@ -57,7 +52,6 @@ const CertificateView = ({
         You've earned a certificate of completion
       </p>
 
-      {/* Certificate card */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -68,7 +62,6 @@ const CertificateView = ({
           borderColor: "rgba(212,168,67,0.25)",
         }}
       >
-        {/* Gold top bar */}
         <div
           className="h-1 w-full"
           style={{
@@ -77,7 +70,6 @@ const CertificateView = ({
         />
 
         <div className="p-5">
-          {/* Badge */}
           <div className="flex items-center justify-center gap-2 mb-4">
             <Award className="w-4 h-4" style={{ color: "rgba(212,168,67,0.9)" }} />
             <span
@@ -89,7 +81,6 @@ const CertificateView = ({
             <Award className="w-4 h-4" style={{ color: "rgba(212,168,67,0.9)" }} />
           </div>
 
-          {/* This certifies */}
           <p className="text-[10px] text-muted-foreground/60 mb-1 uppercase tracking-wider">
             This certifies that
           </p>
@@ -104,7 +95,6 @@ const CertificateView = ({
             {courseTitle}
           </p>
 
-          {/* Scores row */}
           <div
             className="flex items-center justify-around py-3 rounded-xl mb-4"
             style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
@@ -127,7 +117,6 @@ const CertificateView = ({
             </div>
           </div>
 
-          {/* Date + platform */}
           <div className="flex items-center justify-between">
             <p className="text-[9px] text-muted-foreground/40">{date}</p>
             <p
@@ -139,7 +128,6 @@ const CertificateView = ({
           </div>
         </div>
 
-        {/* Gold bottom bar */}
         <div
           className="h-1 w-full"
           style={{
@@ -148,7 +136,6 @@ const CertificateView = ({
         />
       </motion.div>
 
-      {/* Buttons */}
       <motion.button
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}

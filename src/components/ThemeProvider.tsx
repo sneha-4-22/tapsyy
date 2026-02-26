@@ -1,13 +1,3 @@
-/**
- * ThemeProvider.tsx  (v2)
- *
- * - Sets data-theme on <html>
- * - Also sets background-color directly on <html> so there's
- *   zero "black flash" between the body and the card.
- * - Persists to localStorage.
- * - Floating toggle pill bottom-left (auto-rendered).
- */
-
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -17,9 +7,8 @@ interface ThemeMeta {
   id: ThemeId;
   label: string;
   description: string;
-  preview: [string, string];   // [bg, accent]
+  preview: [string, string];   
   emoji: string;
-  /** Applied directly to <html> bg so no flash */
   bgColor: string;
 }
 
@@ -68,7 +57,6 @@ export const useTheme = () => useContext(ThemeContext);
 
 const STORAGE_KEY = "tapsy_theme";
 
-// ─── Provider ─────────────────────────────────────────────────
 export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const [theme, setThemeState] = useState<ThemeId>(() => {
     const saved = typeof window !== "undefined"
@@ -81,10 +69,10 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
     const meta = THEMES.find((t) => t.id === theme)!;
     const html = document.documentElement;
 
-    // Set data-theme so CSS variables kick in
+   
     html.setAttribute("data-theme", theme);
 
-    // Set bg color DIRECTLY on html element — kills the black body flash
+
     html.style.backgroundColor = meta.bgColor;
     html.style.color = theme === "paper" ? "#1a1008" : "#f0f0f8";
 
@@ -106,12 +94,11 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   );
 };
 
-// ─── Floating toggle ──────────────────────────────────────────
 export const ThemeToggle = () => {
   const { theme, setTheme, themeMeta } = useTheme();
   const [open, setOpen] = useState(false);
 
-  // Close on outside click
+
   useEffect(() => {
     if (!open) return;
     const close = () => setOpen(false);
@@ -133,7 +120,6 @@ export const ThemeToggle = () => {
         gap: "6px",
       }}
     >
-      {/* ── Picker panel ─────────────────────────────────── */}
       <AnimatePresence>
         {open && (
           <motion.div
@@ -153,11 +139,11 @@ export const ThemeToggle = () => {
               minWidth: "220px",
               backdropFilter: "blur(20px)",
               WebkitBackdropFilter: "blur(20px)",
-              // Override any body transition on this element
+           
               transition: "none",
             }}
           >
-            {/* Header */}
+         
             <div
               style={{
                 fontFamily: "var(--font-mono)",
@@ -197,7 +183,7 @@ export const ThemeToggle = () => {
                     transition: "background 0.15s ease",
                   }}
                 >
-                  {/* Swatch */}
+           
                   <div
                     style={{
                       width: "30px",
@@ -210,7 +196,7 @@ export const ThemeToggle = () => {
                       overflow: "hidden",
                     }}
                   >
-                    {/* Accent quarter-circle */}
+                
                     <div
                       style={{
                         position: "absolute",
@@ -266,8 +252,6 @@ export const ThemeToggle = () => {
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* ── Trigger pill ─────────────────────────────────── */}
       <motion.button
         whileHover={{ scale: 1.04 }}
         whileTap={{ scale: 0.96 }}
@@ -292,7 +276,7 @@ export const ThemeToggle = () => {
           whiteSpace: "nowrap",
         }}
       >
-        {/* Swatch dot */}
+
         <div
           style={{
             width: "16px",

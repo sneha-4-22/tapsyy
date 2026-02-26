@@ -6,7 +6,6 @@ const client = new Client()
 
 const account = new Account(client);
 
-// ─── Sign Up ──────────────────────────────────────────────
 export const signUp = async (email: string, password: string, name?: string) => {
   // If session already active, delete it first
   try {
@@ -19,7 +18,6 @@ export const signUp = async (email: string, password: string, name?: string) => 
   return session;
 };
 
-// ─── Sign In ──────────────────────────────────────────────
 export const signIn = async (email: string, password: string) => {
   // If session already active, just return existing user
   try {
@@ -32,7 +30,6 @@ export const signIn = async (email: string, password: string) => {
   return session;
 };
 
-// ─── Sign Out ─────────────────────────────────────────────
 export const signOut = async () => {
   try {
     await account.deleteSession("current");
@@ -42,7 +39,6 @@ export const signOut = async () => {
   return true;
 };
 
-// ─── Get Current User ─────────────────────────────────────
 export const getCurrentUser = async () => {
   try {
     const user = await account.get();

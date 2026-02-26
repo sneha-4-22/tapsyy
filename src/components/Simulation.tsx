@@ -1,7 +1,3 @@
-// src/components/Simulation.tsx
-// Branching scenario simulation component
-// Used after post-assessment in LearnerView
-
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Zap, ArrowRight, CheckCircle2, XCircle } from "lucide-react";
@@ -12,7 +8,6 @@ import {
 } from "@/services/simulationService";
 import type { CardContentSummary } from "@/components/Assessment";
 
-// ─── Props ────────────────────────────────────────────────────
 interface SimulationProps {
   courseTitle: string;
   courseTopic: string;
@@ -20,7 +15,6 @@ interface SimulationProps {
   onComplete: (score: number, responses: SimulationResponse[]) => void;
 }
 
-// ─── Score Ring (same as Assessment.tsx) ─────────────────────
 const ScoreRing = ({ score, size = 80 }: { score: number; size?: number }) => {
   const r = (size - 10) / 2;
   const circ = 2 * Math.PI * r;
@@ -43,7 +37,6 @@ const ScoreRing = ({ score, size = 80 }: { score: number; size?: number }) => {
   );
 };
 
-// ─── Main Component ───────────────────────────────────────────
 const Simulation = ({
   courseTitle,
   courseTopic,
@@ -59,7 +52,6 @@ const Simulation = ({
   const [showResult, setShowResult] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
 
-  // ── Load scenario on mount ──
   useEffect(() => {
     const load = async () => {
       setLoading(true);
@@ -74,7 +66,6 @@ const Simulation = ({
     load();
   }, [courseTopic]);
 
-  // ── Handle choice selection ──
   const handleChoiceSelect = (choiceIdx: number) => {
     if (selectedChoice !== null || !scenario) return;
 
@@ -95,12 +86,10 @@ const Simulation = ({
     const newResponses = [...responses, response];
     setResponses(newResponses);
 
-    // Auto-advance after 2 seconds
     setTimeout(() => {
       const nextStep = currentStep + 1;
 
       if (nextStep >= scenario.steps.length) {
-        // All steps done — calculate score
         const optimal = newResponses.filter((r) => r.wasOptimal).length;
         const score = Math.round((optimal / scenario.steps.length) * 100);
         setFinalScore(score);
@@ -113,7 +102,6 @@ const Simulation = ({
     }, 2200);
   };
 
-  // ── Loading state ──
   if (loading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 py-12">
@@ -146,7 +134,6 @@ const Simulation = ({
 
   if (!scenario) return null;
 
-  // ── Result screen ──
   if (showResult) {
     const scoreColor =
       finalScore >= 70
@@ -163,7 +150,6 @@ const Simulation = ({
         animate={{ opacity: 1, scale: 1 }}
         className="flex-1 flex flex-col items-center px-6 pt-8 pb-6 text-center max-w-sm mx-auto w-full overflow-y-auto"
       >
-        {/* Score ring */}
         <div className="relative mb-4">
           <ScoreRing score={finalScore} size={100} />
           <div className="absolute inset-0 flex items-center justify-center">
@@ -185,7 +171,6 @@ const Simulation = ({
             : "💪 Keep practicing — real-world skills take time."}
         </p>
 
-        {/* Decision review */}
         <div className="w-full mb-5 space-y-2">
           <p className="text-[10px] text-muted-foreground uppercase tracking-wider text-left mb-2">
             🧭 Decision Review
@@ -230,7 +215,6 @@ const Simulation = ({
           ))}
         </div>
 
-        {/* CTA */}
         <motion.button
           whileTap={{ scale: 0.97 }}
           whileHover={{ scale: 1.02 }}
@@ -255,7 +239,6 @@ const Simulation = ({
     );
   }
 
-  // ── Simulation step ──
   const step = scenario.steps[currentStep];
   const progress = (currentStep / scenario.steps.length) * 100;
   const totalSteps = scenario.steps.length;
@@ -268,7 +251,6 @@ const Simulation = ({
       exit={{ opacity: 0, x: -30 }}
       className="flex-1 flex flex-col justify-center px-6 py-6 max-w-sm mx-auto w-full"
     >
-      {/* Progress */}
       <div className="mb-5">
         <div className="flex items-center justify-between mb-3">
           <span className="text-[10px] uppercase tracking-widest text-secondary font-medium">
@@ -287,7 +269,6 @@ const Simulation = ({
         </div>
       </div>
 
-      {/* Context (first step only) */}
       {currentStep === 0 && (
         <motion.div
           initial={{ opacity: 0, y: -10 }}
@@ -303,19 +284,16 @@ const Simulation = ({
         </motion.div>
       )}
 
-      {/* Scenario title (first step only) */}
       {currentStep === 0 && (
         <p className="text-[10px] text-muted-foreground/60 uppercase tracking-widest mb-2 font-bold">
           {scenario.title}
         </p>
       )}
 
-      {/* Situation */}
       <h2 className="font-heading text-lg font-bold mb-5 leading-snug">
         {step.situation}
       </h2>
 
-      {/* Choices */}
       <div className="space-y-2.5">
         {step.choices.map((choice, i) => {
           const isSelected = selectedChoice === i;
@@ -368,7 +346,6 @@ const Simulation = ({
                 </div>
               </motion.button>
 
-              {/* Consequence reveal */}
               <AnimatePresence>
                 {showFeedback && (
                   <motion.div
@@ -394,7 +371,6 @@ const Simulation = ({
         })}
       </div>
 
-      {/* Auto-advance hint */}
       {showConsequence && (
         <motion.p
           initial={{ opacity: 0 }}

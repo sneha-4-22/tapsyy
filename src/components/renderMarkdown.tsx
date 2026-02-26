@@ -1,14 +1,11 @@
-// src/components/renderMarkdown.tsx
 const renderMarkdownText = (text: string) => {
   if (!text) return null;
 
-  // Split by bold (**text**) and italic (*text*)
   const parts = text.split(/(\*\*.*?\*\*|\*.*?\*)/g);
 
   return (
     <>
       {parts.map((part, index) => {
-        // Bold text
         if (part.startsWith('**') && part.endsWith('**')) {
           return (
             <strong key={index} className="font-bold text-foreground">
@@ -16,7 +13,6 @@ const renderMarkdownText = (text: string) => {
             </strong>
           );
         }
-        // Italic text
         if (part.startsWith('*') && part.endsWith('*')) {
           return (
             <em key={index} className="italic">
@@ -24,7 +20,6 @@ const renderMarkdownText = (text: string) => {
             </em>
           );
         }
-        // Regular text
         return <span key={index}>{part}</span>;
       })}
     </>

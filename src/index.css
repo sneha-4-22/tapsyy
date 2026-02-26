@@ -6,10 +6,6 @@
 
 @layer base {
   :root {
-    /* ── These are FALLBACKS only ──────────────────────────
-       ThemeProvider sets data-theme on <html>, which makes
-       themes.css variables take over. These HSL values are
-       only used if themes.css somehow hasn't loaded yet.    */
     --background: 240 7% 4%;
     --foreground: 0 0% 100%;
     --card: 240 6% 8%;
@@ -104,7 +100,6 @@
   }
 }
 
-/* ── Mesh gradient animation ───────────────────────────────── */
 @keyframes mesh-float {
   0%, 100% { transform: translate(0, 0) scale(1); }
   33%       { transform: translate(30px, -20px) scale(1.05); }
@@ -114,19 +109,12 @@
 .mesh-blob         { animation: mesh-float 20s ease-in-out infinite; }
 .mesh-blob-delayed { animation: mesh-float 25s ease-in-out infinite reverse; }
 
-/* ── Confetti ──────────────────────────────────────────────── */
 @keyframes confetti-fall {
   0%   { transform: translateY(-100vh) rotate(0deg);   opacity: 1; }
   100% { transform: translateY(100vh)  rotate(720deg); opacity: 0; }
 }
 
-/* ================================================================
-   THEME OVERRIDES
-   Must be OUTSIDE @layer so they beat Tailwind's specificity.
-   themes.css sets the variables; these selectors apply them.
-   ================================================================ */
 
-/* ── Root + page backgrounds ─────────────────────────────── */
 html,
 body,
 #root {
@@ -135,29 +123,23 @@ body,
   min-height: 100vh;
 }
 
-/* ── Tailwind utility overrides ───────────────────────────── */
-/* bg-background / text-foreground that Tailwind generates from HSL */
+
 .bg-background  { background-color: var(--bg)     !important; }
 .text-foreground { color: var(--fg)               !important; }
 
-/* muted / subtle */
 .text-muted-foreground { color: var(--fg-muted)   !important; }
 .bg-muted              { background-color: var(--muted) !important; }
 
-/* primary */
 .text-primary    { color: var(--primary)           !important; }
 .bg-primary      { background-color: var(--primary) !important; }
 .text-primary-foreground { color: var(--primary-fg) !important; }
 .border-primary  { border-color: var(--primary)    !important; }
 
-/* secondary */
 .text-secondary  { color: var(--secondary)         !important; }
 
-/* destructive */
 .text-destructive         { color: var(--destructive) !important; }
 .bg-destructive           { background-color: var(--destructive) !important; }
 
-/* primary opacity tints */
 .bg-primary\/5   { background-color: color-mix(in srgb, var(--primary)  5%, transparent) !important; }
 .bg-primary\/10  { background-color: color-mix(in srgb, var(--primary) 10%, transparent) !important; }
 .bg-primary\/15  { background-color: color-mix(in srgb, var(--primary) 15%, transparent) !important; }
@@ -167,23 +149,19 @@ body,
 .border-primary\/30 { border-color: color-mix(in srgb, var(--primary) 30%, transparent) !important; }
 .border-primary\/40 { border-color: color-mix(in srgb, var(--primary) 40%, transparent) !important; }
 
-/* secondary tints */
 .bg-secondary\/10  { background-color: color-mix(in srgb, var(--secondary) 10%, transparent) !important; }
 .bg-secondary\/15  { background-color: color-mix(in srgb, var(--secondary) 15%, transparent) !important; }
 
-/* destructive tints */
 .bg-destructive\/10 { background-color: color-mix(in srgb, var(--destructive) 10%, transparent) !important; }
 .bg-destructive\/20 { background-color: color-mix(in srgb, var(--destructive) 20%, transparent) !important; }
 .border-destructive\/20 { border-color: color-mix(in srgb, var(--destructive) 20%, transparent) !important; }
 
-/* white/opacity → themed neutral */
 .bg-white\/\[0\.04\],
 .bg-white\/\[0\.05\],
 .bg-white\/\[0\.06\],
 .bg-white\/\[0\.07\],
 .bg-white\/\[0\.08\] { background-color: var(--muted) !important; }
 
-/* white borders → themed border */
 .border-white\/\[0\.04\],
 .border-white\/\[0\.05\],
 .border-white\/\[0\.06\],
@@ -193,7 +171,6 @@ body,
 .border-white\/\[0\.12\],
 .border-white\/\[0\.14\] { border-color: var(--border) !important; }
 
-/* dark/card overlays */
 .bg-card\/40,
 .bg-card\/60,
 .bg-card\/80  { background-color: color-mix(in srgb, var(--bg-card) 80%, transparent) !important; }
@@ -201,7 +178,6 @@ body,
 .bg-black\/60,
 .bg-black\/70 { background-color: color-mix(in srgb, var(--bg) 85%, black 15%) !important; }
 
-/* ── Header / sidebar ─────────────────────────────────────── */
 header {
   background-color: var(--header-bg) !important;
   border-bottom-color: var(--border) !important;
@@ -214,43 +190,35 @@ aside {
   border-color: var(--border) !important;
 }
 
-/* ── Paper theme: modal overlay ──────────────────────────── */
 [data-theme="paper"] .bg-black\/60,
 [data-theme="paper"] .bg-black\/70 {
   background-color: rgba(26,16,8,0.55) !important;
 }
 
-/* ── Borders ──────────────────────────────────────────────── */
 .border-r, .border-l, .border-t, .border-b {
   border-color: var(--border);
 }
 
-/* ── Table rows ───────────────────────────────────────────── */
 tr              { border-color: var(--border) !important; }
 tr:hover        { background-color: var(--nav-hover) !important; }
 
-/* ── Mobile bottom nav ────────────────────────────────────── */
 nav.fixed {
   background-color: var(--header-bg) !important;
   border-top-color: var(--border) !important;
 }
 
-/* ── Select ───────────────────────────────────────────────── */
 select         { background: var(--input-bg) !important; color: var(--fg) !important; }
 select option  { background: var(--bg-card)  !important; color: var(--fg) !important; }
 
-/* ── Scrollbar ────────────────────────────────────────────── */
 ::-webkit-scrollbar       { width: 6px; height: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
 
-/* ── Smooth transitions (skip animation properties) ─────── */
 *, *::before, *::after {
   transition-property: background-color, border-color, color;
   transition-duration: 0.25s;
   transition-timing-function: ease;
 }
-/* Don't interrupt Framer Motion or keyframe animations */
 [style*="transform"],
 [style*="opacity"],
 [class*="animate-"] {

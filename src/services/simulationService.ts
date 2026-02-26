@@ -1,12 +1,9 @@
-// src/services/simulationService.ts
-// Gemini-powered branching simulation scenario generator
 
 import type { CardContentSummary } from "@/components/Assessment";
 
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
 
-// ─── Types ────────────────────────────────────────────────────
 export interface SimulationChoice {
   text: string;
   isOptimal: boolean;
@@ -32,12 +29,10 @@ export interface SimulationResponse {
   consequence: string;
 }
 
-// ─── Helper ───────────────────────────────────────────────────
 const extractTokens = (data: any): number =>
   (data?.usageMetadata?.promptTokenCount ?? 0) +
   (data?.usageMetadata?.candidatesTokenCount ?? 0);
 
-// ─── Fallback scenario (agar Gemini fail ho) ──────────────────
 const getFallbackScenario = (topic: string): SimulationScenario => ({
   title: `Real-World ${topic} Challenge`,
   context: `You are a professional dealing with a real-world ${topic} situation. Every decision you make will have consequences. Choose wisely.`,
@@ -85,7 +80,6 @@ const getFallbackScenario = (topic: string): SimulationScenario => ({
   ],
 });
 
-// ─── Main generator ───────────────────────────────────────────
 export const generateSimulation = async (
   topic: string,
   courseCards: CardContentSummary[]
@@ -173,8 +167,6 @@ Return ONLY valid JSON, no markdown, no explanation:
       console.warn("Simulation JSON parse failed, using fallback");
       return { scenario: getFallbackScenario(topic), tokens: extractTokens(data) };
     }
-
-    // ── Validate structure ──
     if (
       !parsed.steps ||
       !Array.isArray(parsed.steps) ||
@@ -182,8 +174,6 @@ Return ONLY valid JSON, no markdown, no explanation:
     ) {
       return { scenario: getFallbackScenario(topic), tokens: extractTokens(data) };
     }
-
-    // ── Sanitize: ensure each step has exactly 3 choices with one optimal ──
     const sanitized: SimulationScenario = {
       title: parsed.title ?? `${topic} Simulation`,
       context: parsed.context ?? `A real-world ${topic} scenario.`,

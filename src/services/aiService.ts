@@ -1,5 +1,3 @@
-// src/services/aiService.ts
-// Enhanced with AI image generation for ALL info cards during course creation
 
 import { Client, Storage, ID } from "appwrite";
 
@@ -13,8 +11,6 @@ const BUCKET_ID = import.meta.env.VITE_APPWRITE_AUDIO_BUCKET_ID;
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
 
-// ─── Helper: Gemini API call ─────────────────────────────────
-// Returns the full response; token counts live in .usageMetadata
 const gemini = async (model: string, body: object) => {
   const res = await fetch(`${BASE}/models/${model}:generateContent?key=${API_KEY}`, {
     method: "POST",
@@ -28,12 +24,10 @@ const gemini = async (model: string, body: object) => {
   return res.json();
 };
 
-// Extract total token count from a Gemini response
 const extractTokens = (data: any): number =>
   (data?.usageMetadata?.promptTokenCount ?? 0) +
   (data?.usageMetadata?.candidatesTokenCount ?? 0);
 
-// ─── PCM → WAV ArrayBuffer ────────────────────────────────────
 const pcm16ToWavBuffer = (pcmBase64: string): ArrayBuffer => {
   const pcmBytes = Uint8Array.from(atob(pcmBase64), (c) => c.charCodeAt(0));
   const sampleRate = 24000;
@@ -64,7 +58,6 @@ const pcm16ToWavBuffer = (pcmBase64: string): ArrayBuffer => {
   return buffer;
 };
 
-// ─── Merge WAV buffers → single Blob ─────────────────────────
 const mergeWavBuffers = (buffers: ArrayBuffer[]): Blob => {
   const headerSize = 44;
   const totalPcm = buffers.reduce((s, b) => s + b.byteLength - headerSize, 0);
@@ -87,7 +80,6 @@ const mergeWavBuffers = (buffers: ArrayBuffer[]): Blob => {
   return new Blob([merged], { type: "audio/wav" });
 };
 
-// ─── Generate TTS for one line ────────────────────────────────
 const generateTTS = async (
   text: string,
   voice: "Puck" | "Charon"
@@ -118,7 +110,6 @@ const generateTTS = async (
   }
 };
 
-// ─── Generate podcast script ──────────────────────────────────
 const generatePodcastScript = async (
   topic: string
 ): Promise<{ lines: { speaker: "host" | "guest"; text: string }[]; tokens: number }> => {
@@ -139,14 +130,13 @@ Return ONLY raw JSON array, zero markdown:
       }],
     }],
     generationConfig: { 
-      temperature: 0.75,  // thoda kam karo stability ke liye
-      maxOutputTokens: 2048,  // kam tokens = cleaner output
+      temperature: 0.75,  
+      maxOutputTokens: 2048,  
     },
   });
   
   const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
   
-  // Robust cleaning
   const cleaned = raw
     .replace(/```json\n?|```\n?/g, "")
     // eslint-disable-next-line no-control-regex
@@ -166,7 +156,6 @@ Return ONLY raw JSON array, zero markdown:
   
   return { lines, tokens: extractTokens(data) };
 };
-// ─── Generate + upload podcast audio ──────────────────────────
 const generateAndSavePodcastAudio = async (
   topic: string,
   fileId: string,
@@ -198,8 +187,6 @@ const generateAndSavePodcastAudio = async (
   }
 };
 
-// ─── Generate AI Image for INFO card ─────────────────────────
-// Uses gemini-2.5-flash-preview-image-generation (inline base64 response)
 const generateAIImage = async (
   cardTitle: string,
   topic: string,
@@ -260,7 +247,6 @@ const generateAIImage = async (
   }
 };
 
-// ─── 1. GENERATE COURSE CARDS ─────────────────────────────────
 export const generateCourse = async (
   prompt: Record<string, unknown>
 ): Promise<{ cards: Record<string, unknown>[]; tokens: number }> => {
@@ -325,7 +311,6 @@ Return ONLY the JSON array with exactly ${cardCount} cards.
   };
 };
 
-// ─── 2. FULL COURSE PIPELINE with AI IMAGES on ALL INFO cards ─
 export const generateFullCourse = async (
   prompt: Record<string, unknown>,
   onProgress: (step: string, pct: number) => void
@@ -396,7 +381,6 @@ export const generateFullCourse = async (
   return { cards, totalTokens };
 };
 
-// ─── 3. GENERATE CARD IMAGE (Manual - kept for backwards compatibility) ───
 export const generateCardImage = async (
   title: string,
   topic: string

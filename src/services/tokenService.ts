@@ -7,14 +7,12 @@ const client = new Client()
 const db = new Databases(client);
 const DB_ID = import.meta.env.VITE_APPWRITE_USAGE_DATABASE_ID;
 
-// Collections (match setup-db.mjs)
 const COL_TIERS  = "app_tiers";
 const COL_ACCESS = "user_app_access";
 const COL_USAGE  = "token_usage";
 
 const APP_SLUG = "tapsy";
 
-// ── Types ──────────────────────────────────────────────────────────────────
 
 export interface TokenUsage {
   userId: string;
@@ -26,7 +24,6 @@ export interface TokenUsage {
   lastUpdatedAt: string;
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────
 
 const nextMonthlyReset = (): string => {
   const d = new Date();
@@ -35,10 +32,6 @@ const nextMonthlyReset = (): string => {
   return d.toISOString();
 };
 
-/**
- * Resolve the token limit for a (appSlug, tier) pair from app_tiers.
- * Falls back to 50 000 if the row isn't found (shouldn't happen after seeding).
- */
 const getTierLimit = async (appSlug: string, tier: string): Promise<number> => {
   try {
     const res = await db.listDocuments(DB_ID, COL_TIERS, [
@@ -51,10 +44,6 @@ const getTierLimit = async (appSlug: string, tier: string): Promise<number> => {
   return 50_000;
 };
 
-/**
- * Get or lazily create the user_app_access row.
- * New users land on the free tier.
- */
 const getOrCreateAccess = async (userId: string, appSlug: string): Promise<string> => {
   const res = await db.listDocuments(DB_ID, COL_ACCESS, [
     Query.equal("userId", userId),
@@ -75,10 +64,6 @@ const getOrCreateAccess = async (userId: string, appSlug: string): Promise<strin
   return "free";
 };
 
-/**
- * Get or lazily create the token_usage row.
- * Auto-resets the counter if resetAt has passed.
- */
 const getOrCreateUsageDoc = async (
   userId: string
 ): Promise<{ docId: string; data: TokenUsage }> => {
@@ -121,7 +106,6 @@ const getOrCreateUsageDoc = async (
   return { docId: doc.$id, data: docToUsage(doc) };
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const docToUsage = (doc: any): TokenUsage => ({
   userId:        doc.userId,
   appSlug:       doc.appSlug,
@@ -132,9 +116,7 @@ const docToUsage = (doc: any): TokenUsage => ({
   lastUpdatedAt: doc.lastUpdatedAt,
 });
 
-// ── Public API ─────────────────────────────────────────────────────────────
 
-/** Returns true if the user already has an access row for this app */
 export const checkUserHasAccess = async (userId: string): Promise<boolean> => {
   const res = await db.listDocuments(DB_ID, COL_ACCESS, [
     Query.equal("userId", userId),
@@ -144,10 +126,6 @@ export const checkUserHasAccess = async (userId: string): Promise<boolean> => {
   return res.documents.length > 0;
 };
 
-/**
- * Create access + usage rows for a brand-new user with the chosen tier.
- * Call this once after the tier-picker screen.
- */
 export const provisionUser = async (userId: string, tier: string): Promise<TokenUsage> => {
   const limit = await getTierLimit(APP_SLUG, tier);
 
@@ -172,13 +150,11 @@ export const provisionUser = async (userId: string, tier: string): Promise<Token
   return docToUsage(doc);
 };
 
-/** Get current token usage for a user in this app */
 export const getTokenUsage = async (userId: string): Promise<TokenUsage> => {
   const { data } = await getOrCreateUsageDoc(userId);
   return data;
 };
 
-/** Check if user has enough tokens before a generation */
 export const canConsumeTokens = async (
   userId: string,
   estimated: number
@@ -188,7 +164,6 @@ export const canConsumeTokens = async (
   return { allowed: usage.tokensUsed + estimated <= usage.tokensLimit, usage };
 };
 
-/** Deduct tokens after a generation. Safe to call with 0 — no-op. */
 export const consumeTokens = async (
   userId: string,
   amount: number
@@ -210,10 +185,6 @@ export const consumeTokens = async (
   return docToUsage(updated);
 };
 
-/**
- * Upgrade/downgrade a user's tier.
- * Updates both user_app_access and syncs the cached tokensLimit in token_usage.
- */
 export const setUserTier = async (
   userId: string,
   newTier: string

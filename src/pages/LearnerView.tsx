@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "@/hooks/use-toast";
 import {
-  Share2, Mail, ArrowRight, ChevronUp, ChevronDown,
+  Share2, Mail, User, ArrowRight, ChevronUp, ChevronDown,
   ChevronLeft, ChevronRight, Rows3, GalleryHorizontal, Star,
   Menu, X, Check, Layout, ListFilter,
 } from "lucide-react";
@@ -90,6 +90,7 @@ const extractCardContent = (cards: CourseCard[]): CardContentSummary[] => {
 
 const trackByEmail = async (
   email: string,
+  learnerName: string,
   courseId: string,
   shareId: string,
   currentCard: number,
@@ -112,6 +113,7 @@ const trackByEmail = async (
     const data: Record<string, unknown> = {
       courseId, shareId, sessionId, compositeKey,
       learnerEmail: email.toLowerCase().trim(),
+      learnerName: learnerName, 
       currentCard, completed,
       lastViewedAt: new Date().toISOString(),
       cardActivity: cardActivity.map((act) => JSON.stringify(act)),
@@ -307,18 +309,21 @@ const LearningCurveReport = ({
   );
 };
 
-const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: string) => void }) => {
+const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: string, name: string) => void }) => {
   const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const handleSubmit = async () => {
+    const trimmedName = name.trim();
     const trimmed = email.trim().toLowerCase();
+    if (!trimmedName) { setError("Please enter your name"); return; }
     if (!trimmed) { setError("Please enter your email"); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) { setError("Please enter a valid email"); return; }
     setLoading(true);
     setError("");
-    onEnter(trimmed);
+    onEnter(trimmed, trimmedName); 
   };
 
   return (
@@ -356,9 +361,23 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
             </p>
           </div>
         </div>
-        <div className="space-y-6">
-          <div className="relative">
-            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3 ml-1">Learning Session Access</p>
+        <div className="space-y-4">
+          <div>
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3 ml-1">Your Name</p>
+            <div className="relative group/input">
+              <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground group-focus-within/input:text-primary transition-colors" />
+              <input
+                type="text" value={name}
+                onChange={(e) => { setName(e.target.value); setError(""); }}
+                onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+                placeholder="Your full name"
+                className="glass-input w-full pl-12 pr-6 py-4 rounded-2xl text-base transition-all focus:ring-2 ring-primary/20"
+                autoFocus
+              />
+            </div>
+          </div>
+          <div>
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3 ml-1">Email Address</p>
             <div className="relative group/input">
               <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground group-focus-within/input:text-primary transition-colors" />
               <input
@@ -367,7 +386,6 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
                 onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
                 placeholder="your.email@example.com"
                 className="glass-input w-full pl-12 pr-6 py-4 rounded-2xl text-base transition-all focus:ring-2 ring-primary/20"
-                autoFocus
               />
             </div>
           </div>
@@ -403,6 +421,7 @@ const LearnerView = () => {
 
   const [phase, setPhase] = useState<LearnerPhase>("email");
   const [learnerEmail, setLearnerEmail] = useState<string | null>(null);
+  const [learnerName, setLearnerName] = useState<string>(""); 
 
   const [preScore, setPreScore] = useState<number | null>(null);
   const [postScore, setPostScore] = useState<number | null>(null);
@@ -460,6 +479,7 @@ const LearnerView = () => {
     const completed = phase === "report";
     trackByEmail(
       learnerEmail,
+      learnerName,
       course.id,
       shareId,
       current,
@@ -511,8 +531,9 @@ const LearnerView = () => {
     });
   };
 
-  const handleEmailEnter = async (email: string) => {
+  const handleEmailEnter = async (email: string, name: string) => {
     setLearnerEmail(email);
+    setLearnerName(name); 
     if (course?.id) {
       const cached = await getAssessmentCache(course.id, allCards.length);
       if (cached) setAssessmentQuestions(cached);
@@ -894,6 +915,7 @@ const LearnerView = () => {
           >
             <CertificateView
               learnerEmail={learnerEmail ?? ""}
+              learnerName={learnerName}
               courseTitle={course.title}
               simulationScore={0}
               postScore={postScore ?? 0}

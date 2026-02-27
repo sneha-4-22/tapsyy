@@ -4,6 +4,7 @@ import { Share2, ArrowRight, Award, Download } from "lucide-react";
 
 interface CertificateViewProps {
   learnerEmail: string;
+  learnerName: string;
   courseTitle: string;
   simulationScore: number;
   postScore: number;
@@ -13,6 +14,7 @@ interface CertificateViewProps {
 
 const CertificateView = ({
   learnerEmail,
+  learnerName,
   courseTitle,
   postScore,
   onContinue,
@@ -20,7 +22,8 @@ const CertificateView = ({
 }: CertificateViewProps) => {
   const certRef = useRef<HTMLDivElement>(null);
 
-  const name = learnerEmail
+  const name = learnerName.trim() ||
+  learnerEmail
     .split("@")[0]
     .replace(/[._-]/g, " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());

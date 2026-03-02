@@ -12,6 +12,8 @@ import { Client, Databases, ID, Account, Query } from "appwrite";
 import type { Course, CourseCard } from "@/types";
 import PodcastCard from "@/components/PodcastCard";
 import renderMarkdownText from "@/components/renderMarkdown";
+import { rewriteCardsForLearner } from "@/services/adaptiveService";
+import { saveAdaptiveCards, loadAdaptiveCards } from "@/services/courseService";
 import Assessment, {
   type AssessmentQuestion,
   type CardContentSummary,
@@ -39,7 +41,7 @@ interface CardActivity {
   pollVote?: number;
 }
 
-type LearnerPhase = "email" | "pre-assessment" | "learning" | "post-assessment" | "simulation" | "certificate" | "report";
+type LearnerPhase = "email" | "pre-assessment" | "personalising" | "learning" | "post-assessment" | "simulation" | "certificate" | "report";
 
 const ensureAnonSession = async (): Promise<void> => {
   try {
@@ -137,63 +139,7 @@ const trackByEmail = async (
   }
 };
 
-const selectAdaptiveCards = (
-  allCards: CourseCard[],
-  preScore: number,
-  preAnswers: number[],
-  preQuestions: AssessmentQuestion[]
-): CourseCard[] => {
 
-  if (preScore >= 90) {
-    const interactive = allCards.filter(c => c.type === "quiz" || c.type === "poll" || c.type === "podcast");
-    const minimal = allCards.filter(c => c.type === "info" || c.type === "video").slice(0, 2);
-    const combined = [...interactive, ...minimal].sort((a, b) => a.order - b.order);
-    return combined.length >= 2 ? combined : allCards;
-  }
-
-  const wrongQuestions = preAnswers
-    .map((ans, i) => ans !== preQuestions[i]?.correctIndex ? preQuestions[i] : null)
-    .filter((q): q is AssessmentQuestion => q !== null);
-
-  if (wrongQuestions.length === 0) {
-    const nonInfo = allCards.filter(c => c.type !== "info");
-    return nonInfo.length >= 2 ? nonInfo : allCards.slice(0, Math.ceil(allCards.length / 2));
-  }
-
-  const weakCardIndices = new Set<number>();
-  const weakConceptTags = new Set<string>();
-
-  wrongQuestions.forEach(q => {
-    if (q.sourceCardIndex !== undefined && q.sourceCardIndex >= 0 && q.sourceCardIndex < allCards.length) {
-      weakCardIndices.add(q.sourceCardIndex);
-    }
-    if (q.conceptTag) {
-      weakConceptTags.add(q.conceptTag.toLowerCase());
-    }
-    const correctAnswer = q.options[q.correctIndex] ?? "";
-    const combined = `${q.question} ${correctAnswer}`.toLowerCase();
-    const keywords = combined.split(/\s+/).filter(w => w.length > 3);
-    keywords.forEach(kw => weakConceptTags.add(kw));
-  });
-
-  const scored = allCards.map((card, idx) => {
-    if (weakCardIndices.has(idx)) return { card, score: 4 };
-    if (card.type === "quiz" || card.type === "poll" || card.type === "podcast") return { card, score: 2 };
-    const cardText = `${(card as any).title ?? ""} ${(card as any).body ?? ""} ${(card as any).question ?? ""}`.toLowerCase();
-    let matchScore = 0;
-    weakConceptTags.forEach(tag => { if (cardText.includes(tag)) matchScore++; });
-    if (matchScore >= 3) return { card, score: 3 };
-    if (matchScore >= 1) return { card, score: 2 };
-    return { card, score: 1 };
-  });
-
-  const relevant = scored.filter(s => s.score >= 2).sort((a, b) => b.score - a.score).map(s => s.card);
-  const irrelevant = scored.filter(s => s.score === 1).map(s => s.card);
-  let selected = relevant;
-  if (selected.length < 3) selected = [...selected, ...irrelevant.slice(0, 3 - selected.length)];
-  const selectedIds = new Set(selected.map(c => c.id));
-  return allCards.filter(c => selectedIds.has(c.id));
-};
 
 const LearningCurveReport = ({
   preScore, postScore, courseName, onShare, onCertificate,
@@ -541,21 +487,51 @@ const LearnerView = () => {
     setPhase("pre-assessment");
   };
 
-  const handlePreAssessmentComplete = (score: number, answers: number[], questions: AssessmentQuestion[]) => {
+  const handlePreAssessmentComplete = async (score: number, answers: number[], questions: AssessmentQuestion[]) => {
     setPreScore(score);
     setPreAnswers(answers);
     setPreQuestions(questions);
+
     if (course?.id && assessmentQuestions.length === 0) {
       saveAssessmentCache(course.id, questions, allCards.length);
     }
+
     const isAdaptive = course?.adaptiveMode === true;
-    let selected: CourseCard[];
+
     if (!isAdaptive) {
-      selected = allCards;
-    } else {
-      selected = selectAdaptiveCards(allCards, score, answers, questions);
+      setAdaptiveCards(allCards);
+      setCurrent(0);
+      setPhase("learning");
+      return;
     }
-    setAdaptiveCards(selected);
+
+    const compositeKey = `${learnerEmail?.toLowerCase().trim()}_${course?.id}`;
+    const existingCards = await loadAdaptiveCards(compositeKey);
+
+    if (existingCards && existingCards.length > 0) {
+      setAdaptiveCards(existingCards);
+      setCurrent(0);
+      setPhase("learning");
+      return;
+    }
+
+    setPhase("personalising");
+
+    try {
+      const personalised = await rewriteCardsForLearner(
+        course?.topic || course?.title || "",
+        allCards,
+        score,
+        questions,
+        answers
+      );
+      setAdaptiveCards(personalised);
+      await saveAdaptiveCards(compositeKey, personalised);
+    } catch (e) {
+      console.warn("Adaptive rewrite failed, falling back to original:", e);
+      setAdaptiveCards(allCards);
+    }
+
     setCurrent(0);
     setPhase("learning");
   };
@@ -681,7 +657,7 @@ const LearnerView = () => {
     }
     if (card.type === "info") {
       return (
-        <div className="flex-1 flex flex-col justify-center p-10">
+        <div className="flex-1 flex flex-col justify-center px-10 pt-16 pb-8">
           {(card as any).imageUrl ? (
             <div className="relative mb-8">
               <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="w-full rounded-3xl overflow-hidden aspect-square shadow-2xl border" style={{ borderColor: "var(--border)" }}>
@@ -703,10 +679,8 @@ const LearnerView = () => {
     }
     if (card.type === "quiz") {
       return (
-        <div className="flex-1 flex flex-col justify-center p-8">
-          <div className="w-12 h-12 rounded-2xl bg-secondary/10 border border-secondary/20 flex items-center justify-center mb-6 mx-auto">
-            <Check className="w-6 h-6 text-secondary" />
-          </div>
+        <div className="flex-1 flex flex-col justify-center px-8 pt-16 pb-6">
+          
           <h2 className="font-heading text-2xl font-bold mb-8 text-center leading-snug tracking-tight">{renderMarkdownText(card.question)}</h2>
           <div className="space-y-3">
             {card.options.map((opt, i) => {
@@ -818,6 +792,67 @@ const LearnerView = () => {
               cachedQuestions={assessmentQuestions.length > 0 ? assessmentQuestions : undefined}
             />
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === "personalising") {
+    return (
+      <div className="fixed inset-0 flex flex-col items-center justify-center gap-6 px-6" style={{ background: "var(--bg)" }}>
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] bg-primary/10 rounded-full blur-[140px]" />
+          <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-secondary/10 rounded-full blur-[120px]" />
+        </div>
+        <motion.div
+          animate={{ scale: [1, 1.12, 1], rotate: [0, 5, -5, 0] }}
+          transition={{ repeat: Infinity, duration: 2 }}
+          className="w-20 h-20 rounded-3xl flex items-center justify-center text-4xl shadow-2xl"
+          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}
+        >
+          🧠
+        </motion.div>
+        <div className="text-center max-w-xs">
+          <h2 className="font-heading text-2xl font-bold mb-2" style={{ color: "var(--fg)" }}>
+            Personalising your course
+          </h2>
+          <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
+            Analysing your knowledge gaps and rewriting the course just for you...
+          </p>
+        </div>
+        <div className="w-full max-w-xs p-4 rounded-2xl text-sm space-y-2" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+          {[
+            { done: true, text: "Pre-assessment analysed" },
+            { done: true, text: "Knowledge gaps identified" },
+            { done: false, text: "Rewriting cards for your level..." },
+          ].map((item, i) => (
+            <div key={i} className="flex items-center gap-3">
+              {item.done ? (
+                <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
+                  <span className="text-primary text-xs">✓</span>
+                </div>
+              ) : (
+                <motion.div
+                  animate={{ opacity: [0.3, 1, 0.3] }}
+                  transition={{ repeat: Infinity, duration: 1 }}
+                  className="w-5 h-5 rounded-full bg-secondary/20 flex items-center justify-center shrink-0"
+                >
+                  <div className="w-2 h-2 rounded-full bg-secondary" />
+                </motion.div>
+              )}
+              <span className={item.done ? "text-xs" : "text-xs font-bold text-secondary"} style={item.done ? { color: "var(--fg-muted)" } : {}}>
+                {item.text}
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-1.5">
+          {[0, 1, 2, 3].map((i) => (
+            <motion.div key={i} className="w-1.5 h-1.5 rounded-full bg-primary/50"
+              animate={{ opacity: [0.3, 1, 0.3] }}
+              transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.15 }}
+            />
+          ))}
         </div>
       </div>
     );
@@ -1092,8 +1127,8 @@ const LearnerView = () => {
               transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
               className="absolute inset-0 flex flex-col items-center justify-center p-4"
             >
-              <div className="glass-card relative w-full overflow-hidden flex flex-col shadow-2xl rounded-[32px]"
-                style={{ maxWidth: "420px", aspectRatio: "9/16", maxHeight: "calc(100vh - 180px)", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
+              <div className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
+                style={{ maxWidth: "420px", height: "calc(100vh - 120px)", maxHeight: "780px", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
                 <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
                   style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
                   <div className="flex items-center gap-2">
@@ -1107,10 +1142,33 @@ const LearnerView = () => {
                     ))}
                   </div>
                 </div>
-                {renderCardContent(adaptiveCards[current])}
-                <div className="absolute bottom-6 inset-x-0 flex flex-col items-center gap-1 opacity-20 pointer-events-none">
-                  <ChevronUp className="w-4 h-4 animate-bounce" />
-                  <span className="text-[10px] font-bold uppercase tracking-widest">{isLast ? "Tap ↓ for Assessment" : "Swipe Up"}</span>
+                <div className="flex-1 overflow-y-auto flex flex-col">
+                  <div className="flex-1 flex flex-col">
+                    {renderCardContent(adaptiveCards[current])}
+                  </div>
+                </div>
+                <div className="shrink-0 flex items-center justify-between px-4 py-3"
+                  style={{ borderTop: "1px solid var(--border)" }}>
+                  <button onClick={goPrev} disabled={current === 0}
+                    className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 disabled:opacity-0"
+                    style={{ background: "var(--muted)", border: "1px solid var(--border)", color: "var(--fg-muted)" }}>
+                    <ChevronLeft className="w-4 h-4" /> Back
+                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {Array.from({ length: Math.min(adaptiveCards.length, 5) }).map((_, i) => (
+                      <div key={i} className="rounded-full transition-all duration-300"
+                        style={{
+                          width: i === current ? "18px" : "5px",
+                          height: "5px",
+                          background: i === current ? "var(--primary)" : i < current ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.12)",
+                        }} />
+                    ))}
+                  </div>
+                  <button onClick={goNext}
+                    className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 shadow-lg"
+                    style={{ background: isLast ? "var(--secondary)" : "var(--primary)", color: "var(--primary-foreground)" }}>
+                    {isLast ? "Finish" : "Next"} <ChevronRight className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
             </motion.div>
@@ -1120,8 +1178,8 @@ const LearnerView = () => {
               transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
               className="absolute inset-0 flex flex-col items-center justify-center"
             >
-              <div className="glass-card relative w-full overflow-hidden flex flex-col shadow-2xl rounded-[32px]"
-                style={{ maxWidth: "420px", aspectRatio: "9/16", maxHeight: "calc(100vh - 180px)", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
+              <div className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
+                style={{ maxWidth: "420px", height: "calc(100vh - 120px)", maxHeight: "780px", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
                 <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
                   style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
                   <div className="flex items-center gap-2">
@@ -1135,7 +1193,34 @@ const LearnerView = () => {
                     ))}
                   </div>
                 </div>
-                {renderCardContent(adaptiveCards[current])}
+                <div className="flex-1 overflow-y-auto flex flex-col">
+                  <div className="flex-1 flex flex-col">
+                    {renderCardContent(adaptiveCards[current])}
+                  </div>
+                </div>
+                <div className="shrink-0 flex items-center justify-between px-4 py-3"
+                  style={{ borderTop: "1px solid var(--border)" }}>
+                  <button onClick={goPrev} disabled={current === 0}
+                    className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 disabled:opacity-0"
+                    style={{ background: "var(--muted)", border: "1px solid var(--border)", color: "var(--fg-muted)" }}>
+                    <ChevronLeft className="w-4 h-4" /> Back
+                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {Array.from({ length: Math.min(adaptiveCards.length, 5) }).map((_, i) => (
+                      <div key={i} className="rounded-full transition-all duration-300"
+                        style={{
+                          width: i === current ? "18px" : "5px",
+                          height: "5px",
+                          background: i === current ? "var(--primary)" : i < current ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.12)",
+                        }} />
+                    ))}
+                  </div>
+                  <button onClick={goNext}
+                    className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 shadow-lg"
+                    style={{ background: isLast ? "var(--secondary)" : "var(--primary)", color: "var(--primary-foreground)" }}>
+                    {isLast ? "Finish" : "Next"} <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </motion.div>
           )}
@@ -1146,23 +1231,7 @@ const LearnerView = () => {
         <span className="font-heading font-bold text-lg text-muted-foreground opacity-30 tracking-widest">tapsy</span>
       </div>
 
-      <nav className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 flex items-center gap-6 p-2 rounded-[24px] backdrop-blur-xl shadow-2xl"
-        style={{ background: "var(--header-bg)", border: "1px solid var(--border)" }}>
-        <button onClick={goPrev} disabled={current === 0}
-          className="w-14 h-14 rounded-2xl flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-0 transition-all active:scale-90 hover:opacity-80">
-          {viewMode === "vertical" ? <ChevronUp className="w-7 h-7" /> : <ChevronLeft className="w-7 h-7" />}
-        </button>
-        <div className="flex items-center gap-1.5 px-2">
-          {Array.from({ length: Math.min(adaptiveCards.length, 3) }).map((_, i) => (
-            <div key={i} className={`h-1.5 rounded-full transition-all ${i === (current % 3) ? "bg-primary w-4" : "w-1.5"}`}
-              style={i !== (current % 3) ? { background: "var(--border-strong)" } : {}} />
-          ))}
-        </div>
-        <button onClick={goNext}
-          className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg active:scale-90 transition-all ${isLast ? "bg-secondary text-primary-foreground" : "bg-primary text-primary-foreground"}`}>
-          {viewMode === "vertical" ? <ChevronDown className="w-7 h-7" /> : <ChevronRight className="w-7 h-7" />}
-        </button>
-      </nav>
+      
     </div>
   );
 };

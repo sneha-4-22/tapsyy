@@ -309,3 +309,42 @@ export const getSimulationScenario = async (courseId: string): Promise<object | 
     return null;
   }
 };
+
+export const saveAdaptiveCards = async (
+  compositeKey: string,
+  cards: import("@/types").CourseCard[]
+): Promise<void> => {
+  try {
+    const existing = await db.listDocuments(DB_ID, SESSIONS_COL, [
+      Query.equal("compositeKey", compositeKey),
+      Query.limit(1),
+    ]);
+    if (existing.documents.length > 0) {
+      await db.updateDocument(DB_ID, SESSIONS_COL, existing.documents[0].$id, {
+        adaptiveCards: cards.map((c) => JSON.stringify(c)),
+      });
+    }
+  } catch (e) {
+    console.warn("saveAdaptiveCards failed (non-fatal):", e);
+  }
+};
+
+export const loadAdaptiveCards = async (
+  compositeKey: string
+): Promise<import("@/types").CourseCard[] | null> => {
+  try {
+    const existing = await db.listDocuments(DB_ID, SESSIONS_COL, [
+      Query.equal("compositeKey", compositeKey),
+      Query.limit(1),
+    ]);
+    if (existing.documents.length > 0) {
+      const doc = existing.documents[0];
+      if (doc.adaptiveCards && doc.adaptiveCards.length > 0) {
+        return doc.adaptiveCards.map((s: string) => JSON.parse(s));
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};

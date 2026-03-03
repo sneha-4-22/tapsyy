@@ -210,5 +210,17 @@ Return the JSON array now:`;
     infoQuizIdx++;
   }
 
+  const { generateAIImage } = await import("@/services/aiService");
+  for (const card of result) {
+    if (card.type === "info") {
+      try {
+        const imageData = await generateAIImage(card.title, courseTopic, () => {});
+        if (imageData) (card as any).imageUrl = imageData.url;
+      } catch {
+        // non-fatal, card still shows without image
+      }
+    }
+  }
+
   return result;
 };

@@ -187,7 +187,7 @@ const generateAndSavePodcastAudio = async (
   }
 };
 
-const generateAIImage = async (
+export const generateAIImage = async (
   cardTitle: string,
   topic: string,
   onProgress: (msg: string) => void

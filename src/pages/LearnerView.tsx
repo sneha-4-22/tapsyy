@@ -5,7 +5,7 @@ import { toast } from "@/hooks/use-toast";
 import {
   Share2, Mail, User, ArrowRight, ChevronUp, ChevronDown,
   ChevronLeft, ChevronRight, Rows3, GalleryHorizontal, Star,
-  Menu, X, Check, Layout, ListFilter,
+  Menu, X, Check, Layout, ListFilter, Brain, Zap,
 } from "lucide-react";
 import { getCourseByShareId, getCourseCards, getAssessmentCache, saveAssessmentCache } from "@/services/courseService";
 import { Client, Databases, ID, Account, Query } from "appwrite";
@@ -115,7 +115,7 @@ const trackByEmail = async (
     const data: Record<string, unknown> = {
       courseId, shareId, sessionId, compositeKey,
       learnerEmail: email.toLowerCase().trim(),
-      learnerName: learnerName, 
+      learnerName: learnerName,
       currentCard, completed,
       lastViewedAt: new Date().toISOString(),
       cardActivity: cardActivity.map((act) => JSON.stringify(act)),
@@ -138,8 +138,6 @@ const trackByEmail = async (
     console.warn("Tracking failed (non-fatal):", e);
   }
 };
-
-
 
 const LearningCurveReport = ({
   preScore, postScore, courseName, onShare, onCertificate,
@@ -164,7 +162,7 @@ const LearningCurveReport = ({
         transition={{ type: "spring", stiffness: 300, delay: 0.2 }}
         className="text-5xl block mb-3"
       >
-        {improvement >= 20 ? "👩🏻" : improvement >= 5 ? "📈" : improvement >= 0 ? "✅" : "💪"}
+        {improvement >= 20 ? "🚀" : improvement >= 5 ? "📈" : improvement >= 0 ? "✅" : "💪"}
       </motion.span>
       <h2 className="font-heading text-2xl font-bold mb-1">Learning Complete!</h2>
       <p className="text-sm text-muted-foreground mb-6">"{courseName}"</p>
@@ -269,7 +267,7 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) { setError("Please enter a valid email"); return; }
     setLoading(true);
     setError("");
-    onEnter(trimmed, trimmedName); 
+    onEnter(trimmed, trimmedName);
   };
 
   return (
@@ -358,6 +356,82 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
   );
 };
 
+// ─── THE UNIVERSAL CARD SHELL ─────────────────────────────────────────────────
+// Used for learning cards, assessment, simulation — all phases get same shell.
+interface CardShellProps {
+  children: React.ReactNode;
+  headerLeft: React.ReactNode;   // what goes in the top-left of the header bar
+  headerRight: React.ReactNode;  // what goes in the top-right of the header bar
+  footerLeft?: React.ReactNode;
+  footerCenter?: React.ReactNode;
+  footerRight?: React.ReactNode;
+  animKey: string;
+  direction?: "up" | "down" | "left" | "right";
+}
+
+const CardShell = ({
+  children,
+  headerLeft,
+  headerRight,
+  footerLeft,
+  footerCenter,
+  footerRight,
+  animKey,
+  direction = "up",
+}: CardShellProps) => {
+  const initY = direction === "up" ? 100 : direction === "down" ? -100 : 0;
+  const initX = direction === "left" ? 200 : direction === "right" ? -200 : 0;
+  const exitY = direction === "up" ? -100 : direction === "down" ? 100 : 0;
+  const exitX = direction === "left" ? -200 : direction === "right" ? 200 : 0;
+
+  return (
+    <motion.div
+      key={animKey}
+      initial={{ opacity: 0, scale: 0.92, y: initY, x: initX }}
+      animate={{ opacity: 1, scale: 1, y: 0, x: 0 }}
+      exit={{ opacity: 0, scale: 0.92, y: exitY, x: exitX }}
+      transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
+      className="absolute inset-0 flex flex-col items-center justify-center p-4"
+    >
+      <div
+        className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
+        style={{
+          maxWidth: "420px",
+          height: "calc(100vh - 120px)",
+          maxHeight: "780px",
+          boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)",
+        }}
+      >
+        {/* Top header bar — same as learning cards */}
+        <div
+          className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
+          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}
+        >
+          <div className="flex items-center gap-2">{headerLeft}</div>
+          <div className="flex items-center gap-1">{headerRight}</div>
+        </div>
+
+        {/* Scrollable content area */}
+        <div className="flex-1 overflow-y-auto flex flex-col min-h-0">
+          {children}
+        </div>
+
+        {/* Bottom nav — same as learning cards */}
+        {(footerLeft !== undefined || footerCenter !== undefined || footerRight !== undefined) && (
+          <div
+            className="shrink-0 flex items-center justify-between px-4 py-3"
+            style={{ borderTop: "1px solid var(--border)" }}
+          >
+            <div style={{ minWidth: "80px" }}>{footerLeft}</div>
+            <div className="flex items-center gap-1.5">{footerCenter}</div>
+            <div style={{ minWidth: "80px" }} className="flex justify-end">{footerRight}</div>
+          </div>
+        )}
+      </div>
+    </motion.div>
+  );
+};
+
 const LearnerView = () => {
   const { shareId } = useParams<{ shareId: string }>();
   const [course, setCourse] = useState<Course | null>(null);
@@ -367,7 +441,7 @@ const LearnerView = () => {
 
   const [phase, setPhase] = useState<LearnerPhase>("email");
   const [learnerEmail, setLearnerEmail] = useState<string | null>(null);
-  const [learnerName, setLearnerName] = useState<string>(""); 
+  const [learnerName, setLearnerName] = useState<string>("");
 
   const [preScore, setPreScore] = useState<number | null>(null);
   const [postScore, setPostScore] = useState<number | null>(null);
@@ -479,7 +553,7 @@ const LearnerView = () => {
 
   const handleEmailEnter = async (email: string, name: string) => {
     setLearnerEmail(email);
-    setLearnerName(name); 
+    setLearnerName(name);
     if (course?.id) {
       const cached = await getAssessmentCache(course.id, allCards.length);
       if (cached) setAssessmentQuestions(cached);
@@ -680,7 +754,6 @@ const LearnerView = () => {
     if (card.type === "quiz") {
       return (
         <div className="flex-1 flex flex-col justify-center px-8 pt-16 pb-6">
-          
           <h2 className="font-heading text-2xl font-bold mb-8 text-center leading-snug tracking-tight">{renderMarkdownText(card.question)}</h2>
           <div className="space-y-3">
             {card.options.map((opt, i) => {
@@ -707,7 +780,7 @@ const LearnerView = () => {
           </div>
           {selectedAnswer !== null && (
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-              className={`mt-8 p-5 rounded-2xl text-sm leading-relaxed border ${card.options[selectedAnswer]?.isCorrect ? "bg-primary/5 text-primary/90 border-primary/20" : "bg-red-500/5 text-red-400/90 border-red-500/20"}`}
+              className={`mt-6 p-5 rounded-2xl text-sm leading-relaxed border ${card.options[selectedAnswer]?.isCorrect ? "bg-primary/5 text-primary/90 border-primary/20" : "bg-red-500/5 text-red-400/90 border-red-500/20"}`}
             >
               <div className="font-bold uppercase tracking-widest text-[10px] mb-1 opacity-60">Result Insight</div>
               {renderMarkdownText(card.explanation)}
@@ -770,33 +843,7 @@ const LearnerView = () => {
 
   if (phase === "email") return <EmailGate course={course} onEnter={handleEmailEnter} />;
 
-  if (phase === "pre-assessment") {
-    return (
-      <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
-        <div className="flex items-center justify-between px-5 pt-4 pb-2 z-10 shrink-0">
-          <span className="font-heading font-bold text-sm text-muted-foreground">tapsy</span>
-          <div className="flex items-center gap-2 text-xs px-3 py-1 rounded-full bg-primary/10 text-primary border border-primary/20">
-            <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-            Pre-Assessment
-          </div>
-        </div>
-        <div className="flex-1 flex flex-col justify-center overflow-y-auto">
-          <div className="glass-card mx-4 flex flex-col"
-            style={{ maxWidth: "420px", margin: "0 auto", width: "calc(100% - 32px)", maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}>
-            <Assessment
-              courseTitle={course.title}
-              courseTopic={course.topic || course.title}
-              type="pre"
-              onComplete={handlePreAssessmentComplete}
-              courseCards={courseCardContent}
-              cachedQuestions={assessmentQuestions.length > 0 ? assessmentQuestions : undefined}
-            />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+  // ── PERSONALISING ─────────────────────────────────────────────────────────────
   if (phase === "personalising") {
     return (
       <div className="fixed inset-0 flex flex-col items-center justify-center gap-6 px-6" style={{ background: "var(--bg)" }}>
@@ -813,9 +860,7 @@ const LearnerView = () => {
           🧠
         </motion.div>
         <div className="text-center max-w-xs">
-          <h2 className="font-heading text-2xl font-bold mb-2" style={{ color: "var(--fg)" }}>
-            Personalising your course
-          </h2>
+          <h2 className="font-heading text-2xl font-bold mb-2" style={{ color: "var(--fg)" }}>Personalising your course</h2>
           <p className="text-sm" style={{ color: "var(--fg-muted)" }}>
             Analysing your knowledge gaps and rewriting the course just for you...
           </p>
@@ -858,96 +903,26 @@ const LearnerView = () => {
     );
   }
 
-  if (phase === "post-assessment") {
-    return (
-      <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
-        <div className="flex items-center justify-between px-5 pt-4 pb-2 z-10 shrink-0">
-          <span className="font-heading font-bold text-sm text-muted-foreground">tapsy</span>
-          <div className="flex items-center gap-2 text-xs px-3 py-1 rounded-full bg-secondary/10 text-secondary border border-secondary/20">
-            <div className="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse" />
-            Final Assessment
-          </div>
-        </div>
-        <div className="flex-1 flex flex-col justify-center overflow-y-auto">
-          <div className="glass-card mx-4 flex flex-col"
-            style={{ maxWidth: "420px", margin: "0 auto", width: "calc(100% - 32px)", maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}>
-            <Assessment
-              courseTitle={course.title}
-              courseTopic={course.topic || course.title}
-              type="post"
-              preScore={preScore ?? 0}
-              onComplete={handlePostAssessmentComplete}
-              cachedQuestions={preQuestions}
-              courseCards={courseCardContent}
-            />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (phase === "simulation") {
-    return (
-      <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
-        <div className="flex items-center justify-between px-5 pt-4 pb-2 z-10 shrink-0">
-          <span className="font-heading font-bold text-sm text-muted-foreground">tapsy</span>
-          <div className="flex items-center gap-2 text-xs px-3 py-1 rounded-full bg-secondary/10 text-secondary border border-secondary/20">
-            <div className="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse" />
-            Simulation
-          </div>
-        </div>
-        <div className="flex-1 flex flex-col justify-center overflow-y-auto">
-          <div
-            className="glass-card mx-4 flex flex-col"
-            style={{
-              maxWidth: "420px",
-              margin: "0 auto",
-              width: "calc(100% - 32px)",
-              maxHeight: "calc(100vh - 100px)",
-              overflowY: "auto",
-            }}
-          >
-            <Simulation
-              courseTitle={course.title}
-              courseTopic={course.topic || course.title}
-              courseCards={courseCardContent}
-              courseId={course.id}
-              onComplete={handleSimulationComplete}
-            />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+  // ── CERTIFICATE ───────────────────────────────────────────────────────────────
   if (phase === "certificate") {
     return (
       <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--bg)" }}>
         <div className="fixed inset-0 pointer-events-none z-50">
           {Array.from({ length: 40 }).map((_, i) => (
-            <motion.div
-              key={i}
-              className="absolute w-2 h-2 rounded-full"
+            <motion.div key={i} className="absolute w-2 h-2 rounded-full"
               initial={{ top: "-5%", left: `${Math.random() * 100}%`, opacity: 1 }}
               animate={{ top: "110%", opacity: 0, rotate: Math.random() * 360 }}
               transition={{ duration: 2 + Math.random() * 1.5, delay: Math.random() * 0.5 }}
-              style={{
-                backgroundColor: ["#C6FF00", "#A78BFA", "#FF6B6B", "#4ADE80", "#D4A843"][i % 5],
-              }}
+              style={{ backgroundColor: ["#C6FF00", "#A78BFA", "#FF6B6B", "#4ADE80", "#D4A843"][i % 5] }}
             />
           ))}
         </div>
         <div className="flex items-center justify-between px-5 pt-4 pb-2 z-10 shrink-0">
           <span className="font-heading font-bold text-sm text-muted-foreground">tapsy</span>
-          <div className="text-xs text-muted-foreground px-2.5 py-1 rounded-full" style={{ background: "var(--muted)" }}>
-            {learnerEmail}
-          </div>
+          <div className="text-xs text-muted-foreground px-2.5 py-1 rounded-full" style={{ background: "var(--muted)" }}>{learnerEmail}</div>
         </div>
         <div className="flex-1 flex items-center justify-center p-4 overflow-y-auto">
-          <div
-            className="glass-card overflow-y-auto"
-            style={{ maxWidth: "420px", width: "100%", maxHeight: "calc(100vh - 80px)" }}
-          >
+          <div className="glass-card overflow-y-auto" style={{ maxWidth: "420px", width: "100%", maxHeight: "calc(100vh - 80px)" }}>
             <CertificateView
               learnerEmail={learnerEmail ?? ""}
               learnerName={learnerName}
@@ -963,6 +938,7 @@ const LearnerView = () => {
     );
   }
 
+  // ── REPORT ────────────────────────────────────────────────────────────────────
   if (phase === "report") {
     return (
       <div className="fixed inset-0 flex flex-col overflow-y-auto" style={{ background: "var(--bg)" }}>
@@ -995,7 +971,23 @@ const LearnerView = () => {
     );
   }
 
+  // ── ALL CARD-BASED PHASES (learning, pre-assessment, post-assessment, simulation) ──
+  // They all use the same full-screen layout with same header
   const isLast = current >= adaptiveCards.length - 1;
+
+  // Progress dots for learning cards
+  const LearningProgressDots = ({ total, current: cur }: { total: number; current: number }) => (
+    <div className="flex items-center gap-1.5">
+      {Array.from({ length: Math.min(total, 5) }).map((_, i) => (
+        <div key={i} className="rounded-full transition-all duration-300"
+          style={{
+            width: i === cur ? "18px" : "5px",
+            height: "5px",
+            background: i === cur ? "var(--primary)" : i < cur ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.12)",
+          }} />
+      ))}
+    </div>
+  );
 
   return (
     <div
@@ -1022,35 +1014,53 @@ const LearnerView = () => {
         </div>
       )}
 
+      {/* ── TOP HEADER — shared by all card phases ── */}
       <header className="flex items-center justify-between px-6 pt-safe pt-6 pb-4 z-40 shrink-0">
-        <div className="flex items-center gap-3">
-          <button onClick={() => setShowNav(true)} className="w-10 h-10 rounded-xl flex items-center justify-center hover:opacity-80 transition-all" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
-            <Menu className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-sm font-bold truncate max-w-[120px] sm:max-w-[200px]">{course.title}</h1>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold">
-              Card {Math.min(current + 1, adaptiveCards.length)} of {adaptiveCards.length}
-              {course.adaptiveMode && adaptiveCards.length < allCards.length && (
-                <span className="text-primary ml-1">· Adaptive</span>
-              )}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-xl p-1" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
-            <button onClick={() => setViewMode("vertical")} title="Vertical Flow"
-              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${viewMode === "vertical" ? "bg-primary text-primary-foreground shadow-lg" : "text-muted-foreground hover:text-foreground"}`}>
-              <Rows3 className="w-4 h-4" />
-            </button>
-            <button onClick={() => setViewMode("horizontal")} title="Horizontal Deck"
-              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${viewMode === "horizontal" ? "bg-primary text-primary-foreground shadow-lg" : "text-muted-foreground hover:text-foreground"}`}>
-              <GalleryHorizontal className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        {phase === "learning" ? (
+          <>
+            <div className="flex items-center gap-3">
+              <button onClick={() => setShowNav(true)} className="w-10 h-10 rounded-xl flex items-center justify-center hover:opacity-80 transition-all" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+                <Menu className="w-5 h-5" />
+              </button>
+              <div>
+                <h1 className="text-sm font-bold truncate max-w-[120px] sm:max-w-[200px]">{course.title}</h1>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold">
+                  Card {Math.min(current + 1, adaptiveCards.length)} of {adaptiveCards.length}
+                  {course.adaptiveMode && adaptiveCards.length < allCards.length && (
+                    <span className="text-primary ml-1">· Adaptive</span>
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center rounded-xl p-1" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+              <button onClick={() => setViewMode("vertical")} title="Vertical Flow"
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${viewMode === "vertical" ? "bg-primary text-primary-foreground shadow-lg" : "text-muted-foreground hover:text-foreground"}`}>
+                <Rows3 className="w-4 h-4" />
+              </button>
+              <button onClick={() => setViewMode("horizontal")} title="Horizontal Deck"
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all ${viewMode === "horizontal" ? "bg-primary text-primary-foreground shadow-lg" : "text-muted-foreground hover:text-foreground"}`}>
+                <GalleryHorizontal className="w-4 h-4" />
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="font-heading font-bold text-sm text-muted-foreground">tapsy</span>
+            <div className="flex items-center gap-2 text-xs px-3 py-1 rounded-full border"
+              style={
+                phase === "pre-assessment"
+                  ? { background: "rgba(var(--primary-rgb,255,165,0),0.1)", borderColor: "rgba(var(--primary-rgb,255,165,0),0.2)", color: "var(--primary)" }
+                  : { background: "rgba(var(--secondary-rgb,167,139,250),0.1)", borderColor: "rgba(var(--secondary-rgb,167,139,250),0.2)", color: "var(--secondary)" }
+              }>
+              <div className="w-1.5 h-1.5 rounded-full animate-pulse"
+                style={{ background: phase === "pre-assessment" ? "var(--primary)" : "var(--secondary)" }} />
+              {phase === "pre-assessment" ? "Pre-Assessment" : phase === "post-assessment" ? "Final Assessment" : "Simulation"}
+            </div>
+          </>
+        )}
       </header>
 
+      {/* ── DRAWER NAV (learning only) ── */}
       <AnimatePresence>
         {showNav && (
           <>
@@ -1119,9 +1129,129 @@ const LearnerView = () => {
         )}
       </AnimatePresence>
 
+      {/* ── CARD AREA — all phases render here ── */}
       <div className="flex-1 relative overflow-hidden flex flex-col items-center justify-center">
         <AnimatePresence mode="wait">
-          {viewMode === "vertical" ? (
+
+          {/* PRE-ASSESSMENT */}
+          {phase === "pre-assessment" && (
+            <motion.div
+              key="pre-assessment"
+              initial={{ opacity: 0, scale: 0.92, y: 80 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: -80 }}
+              transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
+              className="absolute inset-0 flex flex-col items-center justify-center p-4"
+            >
+              <div className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
+                style={{ maxWidth: "420px", height: "calc(100vh - 120px)", maxHeight: "780px", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
+                {/* Same top header bar as learning cards */}
+                <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
+                  style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+                  <div className="flex items-center gap-2">
+                    <Brain className="w-4 h-4 text-primary" />
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Pre-Assessment</span>
+                  </div>
+                  <div className="flex gap-1">
+                    {[0,1,2,3,4].map(i => (
+                      <div key={i} className="w-1 h-1 rounded-full" style={{ background: "var(--border-strong)" }} />
+                    ))}
+                  </div>
+                </div>
+                {/* Scrollable content */}
+                <div className="flex-1 overflow-y-auto flex flex-col min-h-0">
+                  <Assessment
+                    courseTitle={course.title}
+                    courseTopic={course.topic || course.title}
+                    type="pre"
+                    onComplete={handlePreAssessmentComplete}
+                    courseCards={courseCardContent}
+                    cachedQuestions={assessmentQuestions.length > 0 ? assessmentQuestions : undefined}
+                  />
+                </div>
+                {/* No bottom nav — Assessment handles its own CTA button */}
+              </div>
+            </motion.div>
+          )}
+
+          {/* POST-ASSESSMENT */}
+          {phase === "post-assessment" && (
+            <motion.div
+              key="post-assessment"
+              initial={{ opacity: 0, scale: 0.92, y: 80 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: -80 }}
+              transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
+              className="absolute inset-0 flex flex-col items-center justify-center p-4"
+            >
+              <div className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
+                style={{ maxWidth: "420px", height: "calc(100vh - 120px)", maxHeight: "780px", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
+                <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
+                  style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+                  <div className="flex items-center gap-2">
+                    <Brain className="w-4 h-4 text-secondary" />
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Final Assessment</span>
+                  </div>
+                  <div className="flex gap-1">
+                    {[0,1,2,3,4].map(i => (
+                      <div key={i} className="w-1 h-1 rounded-full bg-secondary/40" />
+                    ))}
+                  </div>
+                </div>
+                <div className="flex-1 overflow-y-auto flex flex-col min-h-0">
+                  <Assessment
+                    courseTitle={course.title}
+                    courseTopic={course.topic || course.title}
+                    type="post"
+                    preScore={preScore ?? 0}
+                    onComplete={handlePostAssessmentComplete}
+                    cachedQuestions={preQuestions}
+                    courseCards={courseCardContent}
+                  />
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {/* SIMULATION */}
+          {phase === "simulation" && (
+            <motion.div
+              key="simulation"
+              initial={{ opacity: 0, scale: 0.92, y: 80 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: -80 }}
+              transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
+              className="absolute inset-0 flex flex-col items-center justify-center p-4"
+            >
+              <div className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
+                style={{ maxWidth: "420px", height: "calc(100vh - 120px)", maxHeight: "780px", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
+                <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
+                  style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+                  <div className="flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-secondary" />
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Simulation</span>
+                  </div>
+                  <div className="flex gap-1">
+                    {[0,1,2,3,4].map(i => (
+                      <div key={i} className="w-1 h-1 rounded-full" style={{ background: "var(--secondary,#a78bfa)", opacity: 0.4 }} />
+                    ))}
+                  </div>
+                </div>
+                <div className="flex-1 overflow-hidden flex flex-col min-h-0">
+                  <Simulation
+                    courseTitle={course.title}
+                    courseTopic={course.topic || course.title}
+                    courseCards={courseCardContent}
+                    courseId={course.id}
+                    onComplete={handleSimulationComplete}
+                  />
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {/* LEARNING CARDS — vertical or horizontal */}
+          {phase === "learning" && viewMode === "vertical" && (
             <motion.div key={`v-${current}`}
               initial={{ opacity: 0, scale: 0.9, y: 100 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9, y: -100 }}
               transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
@@ -1143,27 +1273,15 @@ const LearnerView = () => {
                   </div>
                 </div>
                 <div className="flex-1 overflow-y-auto flex flex-col">
-                  <div className="flex-1 flex flex-col">
-                    {renderCardContent(adaptiveCards[current])}
-                  </div>
+                  <div className="flex-1 flex flex-col">{renderCardContent(adaptiveCards[current])}</div>
                 </div>
-                <div className="shrink-0 flex items-center justify-between px-4 py-3"
-                  style={{ borderTop: "1px solid var(--border)" }}>
+                <div className="shrink-0 flex items-center justify-between px-4 py-3" style={{ borderTop: "1px solid var(--border)" }}>
                   <button onClick={goPrev} disabled={current === 0}
                     className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 disabled:opacity-0"
                     style={{ background: "var(--muted)", border: "1px solid var(--border)", color: "var(--fg-muted)" }}>
                     <ChevronLeft className="w-4 h-4" /> Back
                   </button>
-                  <div className="flex items-center gap-1.5">
-                    {Array.from({ length: Math.min(adaptiveCards.length, 5) }).map((_, i) => (
-                      <div key={i} className="rounded-full transition-all duration-300"
-                        style={{
-                          width: i === current ? "18px" : "5px",
-                          height: "5px",
-                          background: i === current ? "var(--primary)" : i < current ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.12)",
-                        }} />
-                    ))}
-                  </div>
+                  <LearningProgressDots total={adaptiveCards.length} current={current} />
                   <button onClick={goNext}
                     className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 shadow-lg"
                     style={{ background: isLast ? "var(--secondary)" : "var(--primary)", color: "var(--primary-foreground)" }}>
@@ -1172,11 +1290,13 @@ const LearnerView = () => {
                 </div>
               </div>
             </motion.div>
-          ) : (
+          )}
+
+          {phase === "learning" && viewMode === "horizontal" && (
             <motion.div key={`h-${current}`}
               initial={{ opacity: 0, scale: 0.9, x: 200 }} animate={{ opacity: 1, scale: 1, x: 0 }} exit={{ opacity: 0, scale: 0.9, x: -200 }}
               transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-              className="absolute inset-0 flex flex-col items-center justify-center"
+              className="absolute inset-0 flex flex-col items-center justify-center p-4"
             >
               <div className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
                 style={{ maxWidth: "420px", height: "calc(100vh - 120px)", maxHeight: "780px", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
@@ -1194,27 +1314,15 @@ const LearnerView = () => {
                   </div>
                 </div>
                 <div className="flex-1 overflow-y-auto flex flex-col">
-                  <div className="flex-1 flex flex-col">
-                    {renderCardContent(adaptiveCards[current])}
-                  </div>
+                  <div className="flex-1 flex flex-col">{renderCardContent(adaptiveCards[current])}</div>
                 </div>
-                <div className="shrink-0 flex items-center justify-between px-4 py-3"
-                  style={{ borderTop: "1px solid var(--border)" }}>
+                <div className="shrink-0 flex items-center justify-between px-4 py-3" style={{ borderTop: "1px solid var(--border)" }}>
                   <button onClick={goPrev} disabled={current === 0}
                     className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 disabled:opacity-0"
                     style={{ background: "var(--muted)", border: "1px solid var(--border)", color: "var(--fg-muted)" }}>
                     <ChevronLeft className="w-4 h-4" /> Back
                   </button>
-                  <div className="flex items-center gap-1.5">
-                    {Array.from({ length: Math.min(adaptiveCards.length, 5) }).map((_, i) => (
-                      <div key={i} className="rounded-full transition-all duration-300"
-                        style={{
-                          width: i === current ? "18px" : "5px",
-                          height: "5px",
-                          background: i === current ? "var(--primary)" : i < current ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.12)",
-                        }} />
-                    ))}
-                  </div>
+                  <LearningProgressDots total={adaptiveCards.length} current={current} />
                   <button onClick={goNext}
                     className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 shadow-lg"
                     style={{ background: isLast ? "var(--secondary)" : "var(--primary)", color: "var(--primary-foreground)" }}>
@@ -1224,14 +1332,13 @@ const LearnerView = () => {
               </div>
             </motion.div>
           )}
+
         </AnimatePresence>
       </div>
 
       <div className="fixed bottom-4 right-5 z-40 pointer-events-none">
         <span className="font-heading font-bold text-lg text-muted-foreground opacity-30 tracking-widest">tapsy</span>
       </div>
-
-      
     </div>
   );
 };

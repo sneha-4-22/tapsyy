@@ -9,7 +9,7 @@ import {
   Brain, Award, Zap,
 } from "lucide-react";
 import { Client, Databases, ID, Query } from "appwrite";
-import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards, updateCourseAdaptiveMode } from "@/services/courseService";
+import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards, updateCourseAdaptiveMode, loadAdaptiveCards } from "@/services/courseService";
 import type { Course, CourseCard } from "@/types";
 import { toast } from "@/hooks/use-toast";
 import EditCardModal from "@/components/EditCardModal";
@@ -649,6 +649,8 @@ const CourseEditor = () => {
   const [selectedFilter, setSelectedFilter] = useState("all");
   const [adaptiveMode, setAdaptiveMode] = useState<boolean>(true);
   const [adaptiveToggling, setAdaptiveToggling] = useState(false);
+  const [learnerAdaptiveCards, setLearnerAdaptiveCards] = useState<CourseCard[] | null>(null);
+  const [learnerAdaptiveLoading, setLearnerAdaptiveLoading] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -671,6 +673,17 @@ const CourseEditor = () => {
   }, [analyticsOpen, id]);
 
   const emailOptions = Array.from(new Set(sessions.map(s => s.learnerEmail).filter(isEmail))).sort();
+
+  useEffect(() => {
+    if (selectedFilter === "all") { setLearnerAdaptiveCards(null); return; }
+    if (!id) return;
+    const compositeKey = `${selectedFilter.toLowerCase().trim()}_${id}`;
+    setLearnerAdaptiveLoading(true);
+    loadAdaptiveCards(compositeKey).then((loaded) => {
+      setLearnerAdaptiveCards(loaded);
+      setLearnerAdaptiveLoading(false);
+    });
+  }, [selectedFilter, id]);
 
   useEffect(() => {
     if (selectedFilter !== "all" && !emailOptions.includes(selectedFilter)) setSelectedFilter("all");
@@ -753,6 +766,8 @@ const CourseEditor = () => {
       toast({ title: "Failed to add card", description: e instanceof Error ? e.message : "Try again", variant: "destructive" });
     }
   };
+
+  const displayCards = learnerAdaptiveCards ?? cards;
 
   const renderCard = (card: CourseCard, idx: number) => (
     <div className={`flex flex-col items-center shrink-0 transition-all duration-500 ease-out ${activeIdx === idx ? "scale-[1.08] opacity-100 z-20" : "scale-[0.9] opacity-40 hover:opacity-60 z-10"}`} style={{ width: "420px" }}>
@@ -1002,8 +1017,9 @@ const CourseEditor = () => {
               )}
             </AnimatePresence>
 
-            <Reorder.Group axis="x" values={cards} onReorder={handleReorder} className="flex items-center gap-16 w-max">
-              {cards.map((card, idx) => (
+           
+            <Reorder.Group axis="x" values={displayCards} onReorder={learnerAdaptiveCards ? () => {} : handleReorder} className="flex items-center gap-16 w-max">
+              {displayCards.map((card, idx) => (
                 <Reorder.Item key={card.id} value={card} drag="x" whileDrag={{ scale: 1.1, zIndex: 999 }} className="relative group/item shrink-0">
                   <div className="flex items-center">
                     {renderCard(card, idx)}

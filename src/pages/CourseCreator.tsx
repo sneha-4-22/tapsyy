@@ -446,6 +446,26 @@ const CourseCreator = () => {
       setProgress(92);
       await saveCards(course.id, generatedCards as never);
 
+      // ── Generate & cache assessment questions ──
+      setStatusText("🧠 Generating assessment questions...");
+      setProgress(96);
+      try {
+        const { generateAssessmentFromContent } = await import("@/components/Assessment");
+        const { saveAssessmentCache } = await import("@/services/courseService");
+        const cardSummaries = (generatedCards as any[]).map((card: any) => ({
+          type: card.type,
+          title: card.title,
+          body: card.body,
+          question: card.question,
+          options: card.options,
+          explanation: card.explanation,
+        }));
+        const assessmentQs = await generateAssessmentFromContent(courseData.skill, cardSummaries);
+        await saveAssessmentCache(course.id, assessmentQs, generatedCards.length);
+      } catch (e) {
+        console.warn("Assessment pre-generation failed (non-fatal):", e);
+      }
+
       setProgress(100);
       setStatusText("Done! Opening your course...");
       setTimeout(() => navigate(`/course/${course.id}/edit`), 800);

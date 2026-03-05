@@ -9,7 +9,8 @@ import {
   Brain, Award, Zap,
 } from "lucide-react";
 import { Client, Databases, ID, Query } from "appwrite";
-import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards, updateCourseAdaptiveMode, loadAdaptiveCards } from "@/services/courseService";
+import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards, updateCourseAdaptiveMode, loadAdaptiveCards, getAssessmentCache, saveAssessmentCache } from "@/services/courseService";
+import { generateAssessmentFromContent, type AssessmentQuestion } from "@/components/Assessment";
 import type { Course, CourseCard } from "@/types";
 import { toast } from "@/hooks/use-toast";
 import EditCardModal from "@/components/EditCardModal";
@@ -651,6 +652,11 @@ const CourseEditor = () => {
   const [adaptiveToggling, setAdaptiveToggling] = useState(false);
   const [learnerAdaptiveCards, setLearnerAdaptiveCards] = useState<CourseCard[] | null>(null);
   const [learnerAdaptiveLoading, setLearnerAdaptiveLoading] = useState(false);
+  const [editorTab, setEditorTab] = useState<"cards" | "assessment">("cards");
+  const [assessmentQuestions, setAssessmentQuestions] = useState<AssessmentQuestion[]>([]);
+  const [assessmentLoading, setAssessmentLoading] = useState(false);
+  const [editingQuestion, setEditingQuestion] = useState<AssessmentQuestion | null>(null);
+  const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -662,7 +668,12 @@ const CourseEditor = () => {
           setAdaptiveMode(c.adaptiveMode !== undefined ? c.adaptiveMode : true);
         }
       });
-      getCourseCards(id).then(setCards);
+      getCourseCards(id).then(async (loadedCards) => {
+        setCards(loadedCards);
+        // load cached assessment
+        const cached = await getAssessmentCache(id, loadedCards.length);
+        if (cached) setAssessmentQuestions(cached);
+      });
     }
   }, [id]);
 
@@ -905,7 +916,9 @@ const CourseEditor = () => {
             <ChevronLeft className="w-4 h-4" />
           </button>
           <h1 className="font-heading font-bold text-base truncate max-w-xs">{course?.title || "Loading..."}</h1>
-          <span className="text-xs text-muted-foreground bg-white/[0.04] px-2 py-0.5 rounded-md">{cards.length} cards</span>
+          <span className="text-xs text-muted-foreground bg-white/[0.04] px-2 py-0.5 rounded-md">
+            {editorTab === "cards" ? `${cards.length} cards` : `${assessmentQuestions.length} questions`}
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -948,10 +961,20 @@ const CourseEditor = () => {
         <div className="h-full flex flex-col">
           <div className="sticky top-0 z-30 border-b border-white/[0.04]" style={{ background: "color-mix(in srgb, var(--bg) 95%, transparent)", overflow: "visible" }}>
             <div className="max-w-7xl mx-auto flex items-center justify-between px-6 py-2.5">
-              <span className="text-xs text-muted-foreground font-medium flex items-center gap-2">
-                <span className="w-5 h-5 rounded-full bg-white/5 flex items-center justify-center text-[10px] text-white/50">{activeIdx + 1}</span>
-                <span>of {cards.length} cards in deck</span>
-              </span>
+              <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+            <button
+              onClick={() => setEditorTab("cards")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${editorTab === "cards" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              <FileText className="w-3.5 h-3.5" /> Cards ({cards.length})
+            </button>
+            <button
+              onClick={() => setEditorTab("assessment")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${editorTab === "assessment" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              <Brain className="w-3.5 h-3.5" /> Assessment ({assessmentQuestions.length})
+            </button>
+          </div>
               {analyticsOpen && (
                 <div className="flex items-center gap-1.5 text-[10px] text-primary bg-primary/10 px-3 py-1 rounded-full border border-primary/20 font-bold uppercase tracking-wider">
                   <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" /> Live Stats
@@ -991,7 +1014,240 @@ const CourseEditor = () => {
             </AnimatePresence>
           </div>
 
+          {/* Assessment Tab View */}
+          {editorTab === "assessment" && (
+            <div className="flex-1 overflow-x-auto overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]" style={{ background: "var(--bg)" }}>
+              <div style={{ paddingTop: "3rem", paddingBottom: "3rem" }}>
+                <div className="max-w-3xl mx-auto px-6 mb-8">
+                <div className="flex items-center justify-between mb-6">
+                  <div>
+                    <h2 className="font-heading font-bold text-xl">Assessment Questions</h2>
+                    <p className="text-xs text-muted-foreground mt-1">Pre & Post assessment use the same questions · Learners see these before and after the course</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {assessmentLoading && (
+                      <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                    )}
+                    <button
+                      onClick={async () => {
+                        if (!id || !course) return;
+                        setAssessmentLoading(true);
+                        try {
+                          const { generateAssessmentFromContent } = await import("@/components/Assessment");
+                          const summaries = cards.map(c => ({
+                            type: c.type,
+                            title: (c as any).title,
+                            body: (c as any).body,
+                            question: (c as any).question,
+                            options: (c as any).options,
+                            explanation: (c as any).explanation,
+                          }));
+                          const qs = await generateAssessmentFromContent(course.topic || course.title, summaries);
+                          setAssessmentQuestions(qs);
+                          await saveAssessmentCache(id, qs, cards.length);
+                          toast({ title: "Assessment regenerated! ✅" });
+                          // Track tokens
+                          try {
+                            const { getCurrentUser } = await import("@/services/authService");
+                            const { consumeTokens } = await import("@/services/tokenService");
+                            const user = await getCurrentUser();
+                            if (user) await consumeTokens(user.$id, 800 * qs.length);
+                          } catch { /* empty */ }
+                        } catch {
+                          toast({ title: "Failed to generate", variant: "destructive" });
+                        }
+                        setAssessmentLoading(false);
+                      }}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border border-white/[0.08] text-muted-foreground hover:text-foreground hover:bg-white/[0.04]"
+                    >
+                      <Brain className="w-3.5 h-3.5" /> Regenerate
+                    </button>
+                  </div>
+                </div>
+
+                {assessmentQuestions.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-20 gap-4">
+                    <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center">
+                      <Brain className="w-8 h-8 text-primary/40" />
+                    </div>
+                    <p className="text-sm text-muted-foreground text-center">No assessment questions yet.<br/>Click Regenerate to create them from your course content.</p>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-8 w-max pb-10" style={{ paddingLeft: "5rem", paddingRight: "5rem" }}>
+                    {assessmentQuestions.map((q, idx) => (
+                      <motion.div
+                        key={idx}
+                        initial={{ opacity: 0, x: 40 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: idx * 0.04 }}
+                        className={`glass-card relative group/q shrink-0 flex flex-col transition-all duration-500 ease-out cursor-pointer ${editingQuestionIdx === idx ? "scale-[1.08] opacity-100 z-20 ring-4 ring-primary ring-offset-4 border-primary/50 shadow-[0_0_50px_-12px_rgba(var(--primary-glow),1)]" : "scale-[0.9] opacity-40 hover:opacity-60 z-10"}`}
+                        style={{ width: "380px", minHeight: "460px" }}
+                        onClick={() => { if (editingQuestionIdx !== idx) { setEditingQuestionIdx(idx); setEditingQuestion({ ...q }); } }}
+                      >
+                        {editingQuestionIdx === idx && (
+                          <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent animate-pulse z-30" />
+                        )}
+                        {/* Top bar */}
+                        <div className="px-5 pt-5 pb-2 shrink-0 flex items-center justify-between">
+                          <span className="text-[10px] uppercase tracking-widest text-primary font-bold bg-primary/10 px-2 py-0.5 rounded-md border border-primary/10">MCQ</span>
+                          <span className="text-[10px] font-mono text-muted-foreground bg-white/5 px-2 py-0.5 rounded-md">Q {idx + 1}</span>
+                        </div>
+                        {/* Save/Cancel or Delete buttons */}
+                        <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover/q:opacity-100 transition-all z-20" onClick={e => e.stopPropagation()}>
+                          {editingQuestionIdx === idx ? (
+                            <>
+                              <button
+                                onClick={async () => {
+                                  if (!editingQuestion || !id) return;
+                                  const updated = [...assessmentQuestions];
+                                  updated[idx] = editingQuestion;
+                                  setAssessmentQuestions(updated);
+                                  await saveAssessmentCache(id, updated, cards.length);
+                                  setEditingQuestionIdx(null);
+                                  setEditingQuestion(null);
+                                  toast({ title: "Question saved ✅" });
+                                }}
+                                className="p-2 rounded-xl glass-card bg-primary/20 text-primary hover:bg-primary/30 transition-all"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => { setEditingQuestionIdx(null); setEditingQuestion(null); }}
+                                className="p-2 rounded-xl glass-card hover:bg-white/5 text-muted-foreground transition-all"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                if (!id) return;
+                                const updated = assessmentQuestions.filter((_, i) => i !== idx);
+                                setAssessmentQuestions(updated);
+                                await saveAssessmentCache(id, updated, cards.length);
+                                toast({ title: "Question deleted" });
+                              }}
+                              className="p-2 rounded-xl glass-card hover:bg-destructive/20 hover:text-destructive transition-all"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Card content */}
+                        <div className="flex-1 flex flex-col px-6 pb-6 pt-2 overflow-hidden">
+                          <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-5 mt-2">
+                            <Brain className="w-6 h-6 text-primary" />
+                          </div>
+
+                          {editingQuestionIdx === idx ? (
+                            <textarea
+                              className="w-full bg-transparent border-b border-primary/40 text-base font-bold resize-none outline-none mb-5 leading-snug"
+                              style={{ color: "var(--fg)" }}
+                              value={editingQuestion?.question ?? ""}
+                              rows={3}
+                              onClick={e => e.stopPropagation()}
+                              onChange={e => setEditingQuestion(prev => prev ? { ...prev, question: e.target.value } : prev)}
+                            />
+                          ) : (
+                            <h3 className="font-heading font-bold text-base mb-5 leading-snug line-clamp-4" style={{ color: "var(--fg)" }}>{q.question}</h3>
+                          )}
+
+                          <div className="space-y-2 flex-1">
+                            {(editingQuestionIdx === idx ? editingQuestion?.options : q.options)?.map((opt, oi) => (
+                              <div
+                                key={oi}
+                                onClick={e => e.stopPropagation()}
+                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border text-xs font-medium transition-all ${
+                                  (editingQuestionIdx === idx ? editingQuestion?.correctIndex : q.correctIndex) === oi
+                                    ? "border-primary/40 bg-primary/10 text-primary"
+                                    : "border-white/[0.06] bg-white/[0.02] text-muted-foreground"
+                                }`}
+                              >
+                                <span className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold border shrink-0 ${
+                                  (editingQuestionIdx === idx ? editingQuestion?.correctIndex : q.correctIndex) === oi
+                                    ? "bg-primary text-primary-foreground border-transparent"
+                                    : "border-white/10"
+                                }`}>
+                                  {String.fromCharCode(65 + oi)}
+                                </span>
+                                {editingQuestionIdx === idx ? (
+                                  <div className="flex items-center gap-2 flex-1">
+                                    <input
+                                      className="flex-1 bg-transparent outline-none border-b border-white/10 text-xs"
+                                      style={{ color: "var(--fg)" }}
+                                      value={opt}
+                                      onChange={e => {
+                                        const newOpts = [...(editingQuestion?.options ?? [])];
+                                        newOpts[oi] = e.target.value;
+                                        setEditingQuestion(prev => prev ? { ...prev, options: newOpts } : prev);
+                                      }}
+                                    />
+                                    <button
+                                      onClick={() => setEditingQuestion(prev => prev ? { ...prev, correctIndex: oi } : prev)}
+                                      className={`text-[9px] px-2 py-0.5 rounded-full border font-bold transition-all shrink-0 ${
+                                        editingQuestion?.correctIndex === oi
+                                          ? "bg-primary/20 border-primary/40 text-primary"
+                                          : "border-white/10 text-muted-foreground hover:border-primary/30"
+                                      }`}
+                                    >
+                                      {editingQuestion?.correctIndex === oi ? "✓ Correct" : "Set Correct"}
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span>{opt}</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="mt-4 flex items-center gap-2">
+                            <span className="text-[9px] uppercase tracking-widest text-muted-foreground font-bold">Concept:</span>
+                            <span className="text-[10px] text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">{q.conceptTag}</span>
+                          </div>
+                        </div>
+                      </motion.div>
+                    ))}
+
+                    {/* Plus — Add new question */}
+                    <div className="shrink-0 flex items-center self-stretch">
+                      <button
+                        onClick={async () => {
+                          const newQ: AssessmentQuestion = {
+                            question: "New question — click to edit",
+                            options: ["Option A", "Option B", "Option C", "Option D"],
+                            correctIndex: 0,
+                            sourceCardIndex: 0,
+                            sourceCardType: "info",
+                            conceptTag: course?.topic || "General",
+                          };
+                          const updated = [...assessmentQuestions, newQ];
+                          setAssessmentQuestions(updated);
+                          if (id) await saveAssessmentCache(id, updated, cards.length);
+                          setTimeout(() => {
+                            setEditingQuestionIdx(updated.length - 1);
+                            setEditingQuestion({ ...newQ });
+                          }, 100);
+                          toast({ title: "Question added! ✅" });
+                        }}
+                        className="glass-card w-[380px] min-h-[460px] flex flex-col items-center justify-center border-dashed border-white/[0.1] text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-all group scale-[0.9] opacity-40 hover:opacity-100 hover:scale-100 shrink-0"
+                      >
+                        <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+                          <Plus className="w-8 h-8" />
+                        </div>
+                        <span className="text-base font-medium">Add Question</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              </div>
+            </div>
+          )}
+
           {/* Scrollable area */}
+          {editorTab === "cards" && (
           <div
             ref={scrollRef}
             className="flex-1 overflow-x-auto overflow-y-auto px-[calc(50vw-210px)] scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
@@ -1045,6 +1301,7 @@ const CourseEditor = () => {
               </div>
             </Reorder.Group>
           </div>
+          )}
 
           {/* Quick Tools Sidebar */}
           <aside className="fixed right-6 top-1/2 -translate-y-1/2 z-40 flex flex-col gap-2 p-2 rounded-2xl backdrop-blur-xl border border-white/10 shadow-2xl" style={{ background: "var(--header-bg)" }}>

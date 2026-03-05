@@ -19,6 +19,14 @@ export interface Course {
   assessmentQuestions?: string;    // JSON.stringify(AssessmentQuestion[])
   assessmentCardCount?: number;    // kitne cards the jab questions bane
   assessmentGeneratedAt?: string;  // ISO timestamp
+  modules?: CourseModule[];
+}
+
+export interface CourseModule {
+  id: string;
+  title: string;
+  objective: string;
+  order: number;
 }
 
 // Card types
@@ -30,6 +38,7 @@ export type InfoCard = {
   title: string;
   body: string;
   emoji?: string;
+  moduleId?: string;
 };
 
 export type QuizCard = {
@@ -40,6 +49,7 @@ export type QuizCard = {
   question: string;
   options: { text: string; isCorrect: boolean }[];
   explanation: string;
+  moduleId?: string;
 };
 
 export type PollCard = {
@@ -49,6 +59,7 @@ export type PollCard = {
   order: number;
   question: string;
   options: { text: string; votes: number }[];
+  moduleId?: string;
 };
 
 export type AudioCard = {
@@ -59,6 +70,7 @@ export type AudioCard = {
   title: string;
   description: string;
   audioDuration: number;
+  moduleId?: string;
 };
 
 export type VideoCard = {
@@ -70,6 +82,7 @@ export type VideoCard = {
   body?: string;
   description?: string;
   videoUrl?: string;
+  moduleId?: string;
 };
 
 export type PodcastCard = {
@@ -79,6 +92,7 @@ export type PodcastCard = {
   order: number;
   title: string;
   audioFileId: string | null;
+  moduleId?: string;
 };
 
 export type CourseCard = InfoCard | QuizCard | PollCard | AudioCard | VideoCard | PodcastCard;

@@ -6,10 +6,10 @@ import {
   FileText, HelpCircle, BarChart3, Mic, Video,
   ChevronLeft, ChevronRight, X, BarChart2,
   Users, TrendingUp, CheckCircle2, Filter,
-  Brain, Award, Zap,
+  Brain, Award, Zap, Layers,
 } from "lucide-react";
 import { Client, Databases, ID, Query } from "appwrite";
-import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards, updateCourseAdaptiveMode, loadAdaptiveCards, getAssessmentCache, saveAssessmentCache } from "@/services/courseService";
+import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards, updateCourseAdaptiveMode, loadAdaptiveCards, getAssessmentCache, saveAssessmentCache, saveModules, getModules } from "@/services/courseService";
 import { generateAssessmentFromContent, type AssessmentQuestion } from "@/components/Assessment";
 import type { Course, CourseCard } from "@/types";
 import { toast } from "@/hooks/use-toast";
@@ -657,6 +657,7 @@ const CourseEditor = () => {
   const [assessmentLoading, setAssessmentLoading] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState<AssessmentQuestion | null>(null);
   const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
+  const [selectedModule, setSelectedModule] = useState<string>("all");
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -668,12 +669,15 @@ const CourseEditor = () => {
           setAdaptiveMode(c.adaptiveMode !== undefined ? c.adaptiveMode : true);
         }
       });
-      getCourseCards(id).then(async (loadedCards) => {
-        setCards(loadedCards);
-        // load cached assessment
-        const cached = await getAssessmentCache(id, loadedCards.length);
-        if (cached) setAssessmentQuestions(cached);
-      });
+          getCourseCards(id).then(async (loadedCards) => {
+      setCards(loadedCards);
+      // load cached assessment
+      const cached = await getAssessmentCache(id, loadedCards.length);
+      if (cached) setAssessmentQuestions(cached);
+    });
+    getModules(id).then((mods) => {
+      setCourse(prev => prev ? { ...prev, modules: mods } : prev);
+    });
     }
   }, [id]);
 
@@ -778,7 +782,13 @@ const CourseEditor = () => {
     }
   };
 
-  const displayCards = learnerAdaptiveCards ?? cards;
+  const modules = course?.modules ?? [];
+
+  const displayCards = (() => {
+    const base = learnerAdaptiveCards ?? cards;
+    if (selectedModule === "all") return base;
+    return base.filter(c => (c as any).moduleId === selectedModule);
+  })();
 
   const renderCard = (card: CourseCard, idx: number) => (
     <div className={`flex flex-col items-center shrink-0 transition-all duration-500 ease-out ${activeIdx === idx ? "scale-[1.08] opacity-100 z-20" : "scale-[0.9] opacity-40 hover:opacity-60 z-10"}`} style={{ width: "420px" }}>
@@ -794,7 +804,17 @@ const CourseEditor = () => {
         )}
         <div className="px-5 pt-5 pb-2 shrink-0 flex items-center justify-between">
           <span className="text-[10px] uppercase tracking-widest text-primary font-bold bg-primary/10 px-2 py-0.5 rounded-md border border-primary/10">{card.type}</span>
-          <span className="text-[10px] font-mono text-muted-foreground bg-white/5 px-2 py-0.5 rounded-md">CARD {idx + 1}</span>
+          <div className="flex items-center gap-1.5">
+            {(() => {
+              const mod = modules.find(m => m.id === (card as any).moduleId);
+              return mod ? (
+                <span className="text-[9px] font-bold uppercase tracking-widest text-secondary bg-secondary/10 px-2 py-0.5 rounded-md border border-secondary/20 truncate max-w-[100px]">
+                  {mod.title}
+                </span>
+              ) : null;
+            })()}
+            <span className="text-[10px] font-mono text-muted-foreground bg-white/5 px-2 py-0.5 rounded-md">CARD {idx + 1}</span>
+          </div>
         </div>
         <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover/card:opacity-100 transition-all z-20 translate-y-[-4px] group-hover/card:translate-y-0">
           <button onClick={e => { e.stopPropagation(); setEditingCard(card); }} className="p-2 rounded-xl glass-card hover:bg-primary/20 hover:text-primary transition-all" title="Edit Card">
@@ -961,25 +981,53 @@ const CourseEditor = () => {
         <div className="h-full flex flex-col">
           <div className="sticky top-0 z-30 border-b border-white/[0.04]" style={{ background: "color-mix(in srgb, var(--bg) 95%, transparent)", overflow: "visible" }}>
             <div className="max-w-7xl mx-auto flex items-center justify-between px-6 py-2.5">
-              <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
-            <button
-              onClick={() => setEditorTab("cards")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${editorTab === "cards" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              <FileText className="w-3.5 h-3.5" /> Cards ({cards.length})
-            </button>
-            <button
-              onClick={() => setEditorTab("assessment")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${editorTab === "assessment" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              <Brain className="w-3.5 h-3.5" /> Assessment ({assessmentQuestions.length})
-            </button>
+              <div className="flex items-center gap-2 flex-wrap">
+            {/* Cards / Assessment tabs */}
+            <div className="flex items-center gap-1 p-1 rounded-xl" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+              <button
+                onClick={() => setEditorTab("cards")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${editorTab === "cards" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                <FileText className="w-3.5 h-3.5" /> Cards ({cards.length})
+              </button>
+              <button
+                onClick={() => setEditorTab("assessment")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${editorTab === "assessment" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                <Brain className="w-3.5 h-3.5" /> Assessment ({assessmentQuestions.length})
+              </button>
+            </div>
+
+            {/* Module filter tabs — only show if modules exist */}
+            {editorTab === "cards" && modules.length > 0 && (
+              <div className="flex items-center gap-1 p-1 rounded-xl overflow-x-auto [&::-webkit-scrollbar]:hidden" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+                <Layers className="w-3.5 h-3.5 text-muted-foreground ml-1 shrink-0" />
+                <button
+                  onClick={() => setSelectedModule("all")}
+                  className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${selectedModule === "all" ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  All ({cards.length})
+                </button>
+                {modules.map(m => {
+                  const count = cards.filter(c => (c as any).moduleId === m.id).length;
+                  return (
+                    <button
+                      key={m.id}
+                      onClick={() => setSelectedModule(m.id)}
+                      className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap ${selectedModule === m.id ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
+                    >
+                      {m.title} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-              {analyticsOpen && (
+              {/* {analyticsOpen && (
                 <div className="flex items-center gap-1.5 text-[10px] text-primary bg-primary/10 px-3 py-1 rounded-full border border-primary/20 font-bold uppercase tracking-wider">
                   <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" /> Live Stats
                 </div>
-              )}
+              )} */}
               <div className="flex gap-1.5">
                 <button onClick={() => scrollToCard(Math.max(0, activeIdx - 1))} disabled={activeIdx === 0}
                   className="w-8 h-8 rounded-xl border border-white/[0.08] bg-white/[0.02] flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30 transition-all hover:bg-white/[0.04]">

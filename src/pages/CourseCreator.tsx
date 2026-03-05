@@ -63,8 +63,8 @@ const extractCourseData = async (conversation: string): Promise<Partial<CourseDa
 {"skill":"","audience":"","careerStage":"Mid-career","skillLevel":"Intermediate","goal":"","challenges":"","context":"","cardCount":10}
 
 Important: cardCount should be whatever number the user mentioned (5, 8, 10, 15, 20, 25, etc). If they didn't mention a number, default to 10.
-
 Conversation: ${conversation}
+
 
 Return ONLY the JSON object, no markdown.`,
           }],
@@ -187,7 +187,7 @@ const GeneratingScreen = ({ progress, statusText }: { progress: number; statusTe
     </motion.div>
     <div style={{ textAlign: "center" }}>
       <p className="font-heading text-lg text-muted-foreground mb-1 font-bold">{statusText}</p>
-      <p className="text-xs text-muted-foreground">{progress}% complete</p>
+      <p className="text-xs text-muted-foreground">{Math.round(progress)}% complete</p>
     </div>
     <div className="w-64 h-2 bg-muted rounded-full overflow-hidden">
       <motion.div
@@ -428,7 +428,8 @@ const CourseCreator = () => {
         theme: "dark",
       });
 
-      const { cards: generatedCards, totalTokens } = await generateFullCourse(
+       const { cards: generatedCards, modules: generatedModules, totalTokens } = await generateFullCourse(
+
         {
           skill: courseData.skill,
           audience: `${courseData.audience} (${courseData.careerStage}, ${courseData.skillLevel})`,
@@ -442,9 +443,30 @@ const CourseCreator = () => {
 
       await consumeTokens(user.$id, totalTokens);
 
+      // Save modules first, then remap card moduleIds
+      let finalCards = generatedCards;
+      if (generatedModules && generatedModules.length > 0) {
+        const { saveModules } = await import("@/services/courseService");
+        const savedModules = await saveModules(course.id, generatedModules);
+        console.log("BLUEPRINT MODULES:", JSON.stringify(generatedModules.map((m:any) => ({id: m.id, title: m.title}))));
+console.log("SAVED MODULES:", JSON.stringify(savedModules.map((m:any) => ({id: m.id, title: m.title}))));
+console.log("ID MAP will be:", generatedModules.map((m:any, i:number) => `${m.id} → ${savedModules[i]?.id}`));
+        
+        if (savedModules && savedModules.length > 0) {
+          const idMap: Record<string, string> = {};
+          generatedModules.forEach((bpMod: any, i: number) => {
+            idMap[bpMod.id] = savedModules[i].id;
+          });
+          finalCards = generatedCards.map((card: any) => ({
+            ...card,
+            moduleId: card.moduleId ? (idMap[card.moduleId] ?? card.moduleId) : undefined,
+          }));
+        }
+      }
+
       setStatusText("Saving cards...");
       setProgress(92);
-      await saveCards(course.id, generatedCards as never);
+      await saveCards(course.id, finalCards as never);
 
       // ── Generate & cache assessment questions ──
       setStatusText("🧠 Generating assessment questions...");

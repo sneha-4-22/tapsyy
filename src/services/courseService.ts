@@ -33,11 +33,12 @@ const toCourse = (doc: any): Course => ({
   assessmentQuestions: doc.assessmentQuestions ?? undefined,
   assessmentCardCount: doc.assessmentCardCount ?? undefined,
   assessmentGeneratedAt: doc.assessmentGeneratedAt ?? undefined,
+  modules: [],
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const toCard = (doc: any): CourseCard => {
-  const base = { id: doc.$id, courseId: doc.courseId, order: doc.order };
+  const base = { id: doc.$id, courseId: doc.courseId, order: doc.order, moduleId: doc.moduleId ?? undefined };
   const options = doc.options ? JSON.parse(doc.options) : [];
 
   const imageFields = {
@@ -132,6 +133,7 @@ export const saveCards = async (
       const c = card as any;
       if (c.imageUrl) payload.imageUrl = c.imageUrl;
       if (c.imageFileId) payload.imageFileId = c.imageFileId;
+      if (c.moduleId) payload.moduleId = c.moduleId;
       return db.createDocument(DB_ID, CARDS_COL, ID.unique(), payload);
     })
   );
@@ -326,6 +328,59 @@ export const saveAdaptiveCards = async (
     }
   } catch (e) {
     console.warn("saveAdaptiveCards failed (non-fatal):", e);
+  }
+};
+
+export const saveModules = async (
+  courseId: string,
+  modules: import("@/types").CourseModule[]
+): Promise<import("@/types").CourseModule[]> => {
+  try {
+    const existing = await db.listDocuments(DB_ID, "modules", [
+      Query.equal("courseId", courseId),
+      Query.limit(100),
+    ]);
+    await Promise.all(
+      existing.documents.map((doc) => db.deleteDocument(DB_ID, "modules", doc.$id))
+    );
+    const created: any[] = [];
+    for (const m of modules) {
+      const doc = await db.createDocument(DB_ID, "modules", ID.unique(), {
+        courseId,
+        title: m.title,
+        objective: m.objective ?? "",
+        order: m.order,
+      });
+      created.push(doc);
+    }
+    return created.map((doc: any) => ({
+      id: doc.$id,
+      title: doc.title,
+      objective: doc.objective ?? "",
+      order: doc.order,
+    }));
+  } catch (e) {
+    console.warn("saveModules failed:", e);
+    return [];
+  }
+};
+
+export const getModules = async (
+  courseId: string
+): Promise<import("@/types").CourseModule[]> => {
+  try {
+    const res = await db.listDocuments(DB_ID, "modules", [
+      Query.equal("courseId", courseId),
+      Query.orderAsc("order"),
+    ]);
+    return res.documents.map((doc: any) => ({
+      id: doc.$id,
+      title: doc.title,
+      objective: doc.objective ?? "",
+      order: doc.order,
+    }));
+  } catch {
+    return [];
   }
 };
 

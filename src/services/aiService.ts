@@ -247,6 +247,125 @@ export const generateAIImage = async (
   }
 };
 
+export const generateCourseBlueprint = async (
+  prompt: Record<string, unknown>
+): Promise<{ modules: any[]; tokens: number }> => {
+  const { skill, audience, goal, challenges, context, cardCount } = prompt;
+
+  const text = `You are an expert instructional designer. Design a MODULE STRUCTURE for this microlearning course.
+
+COURSE DETAILS:
+- Topic: ${skill}
+- Audience: ${audience}
+- Goal: ${goal}
+- Challenges: ${challenges}
+- Context: ${context}
+- Total Cards: ${cardCount}
+
+YOUR JOB:
+1. Decide how many modules (2, 3, or 4) based on topic complexity
+2. Distribute cards logically across modules
+3. Each module must have clear learning objective
+4. Flow must be: Foundations → Core Concepts → Application (→ Practice if 4 modules)
+5. Decide card TYPES for each slot (info/quiz/poll/podcast)
+6. Last card of each module should be a quiz (knowledge check)
+7. One podcast card somewhere in the middle of the course
+
+RULES:
+- Total cards across all modules must equal exactly ${cardCount}
+- Return ONLY valid JSON, zero markdown
+- Each module needs 2-6 cards minimum
+
+Return this exact JSON:
+{
+  "modules": [
+    {
+      "id": "m1",
+      "title": "Module Title",
+      "objective": "What learner will achieve in this module",
+      "order": 1,
+      "cards": [
+        {"topic": "specific card topic", "type": "info"},
+        {"topic": "specific card topic", "type": "quiz"}
+      ]
+    }
+  ]
+}`;
+
+  const data = await gemini("gemini-3.1-pro-preview", {
+    contents: [{ parts: [{ text }] }],
+    generationConfig: { temperature: 0.7, maxOutputTokens: 4096 },
+  });
+
+  const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const cleaned = raw.replace(/```json\n?|```\n?/g, "").trim();
+  const parsed = JSON.parse(cleaned);
+
+  return { modules: parsed.modules, tokens: extractTokens(data) };
+};
+
+export const generateModuleCards = async (
+  module: any,
+  courseContext: Record<string, unknown>,
+  prevModuleTitle: string | null,
+  nextModuleTitle: string | null
+): Promise<{ cards: Record<string, unknown>[]; tokens: number }> => {
+  const { skill, audience, goal } = courseContext;
+  const cardCount = module.cards.length;
+
+  const text = `You are an expert microlearning content writer.
+
+Generate exactly ${cardCount} cards for this module:
+
+MODULE: "${module.title}"
+OBJECTIVE: "${module.objective}"
+COURSE TOPIC: ${skill}
+AUDIENCE: ${audience}
+GOAL: ${goal}
+${prevModuleTitle ? `PREVIOUS MODULE: "${prevModuleTitle}" (cards should build on this)` : "THIS IS THE FIRST MODULE — start with a strong hook"}
+${nextModuleTitle ? `NEXT MODULE: "${nextModuleTitle}" (last card should bridge to this)` : "THIS IS THE LAST MODULE — end with actionable takeaway"}
+
+CARDS TO GENERATE (follow this plan exactly):
+${module.cards.map((c: any, i: number) => `Card ${i + 1}: type="${c.type}", topic="${c.topic}"`).join("\n")}
+
+STRICT RULES:
+- Return ONLY a valid JSON array. Zero markdown.
+- Body text MAX 40 words. Short. Punchy. One idea per card.
+- No fluff, no "In this module..." intros
+- Write like a pro microlearning designer — direct, snappy, memorable
+- QUIZ: exactly 4 options, only 1 correct
+- POLL: casual, opinion-based questions
+- PODCAST: just title field needed
+- Do NOT include emoji field in INFO cards
+
+SCHEMAS:
+INFO:    {"type":"info","title":"...","body":"..."}
+QUIZ:    {"type":"quiz","question":"...","options":[{"text":"...","isCorrect":false},{"text":"...","isCorrect":true},{"text":"...","isCorrect":false},{"text":"...","isCorrect":false}],"explanation":"..."}
+POLL:    {"type":"poll","question":"...","options":[{"text":"...","votes":0},{"text":"...","votes":0},{"text":"...","votes":0}]}
+PODCAST: {"type":"podcast","title":"Deep Dive: [specific aspect]"}
+
+Return ONLY the JSON array with exactly ${cardCount} cards.`;
+
+  const data = await gemini("gemini-3-flash-preview", {
+    contents: [{ parts: [{ text }] }],
+    generationConfig: { temperature: 0.8, maxOutputTokens: 4096 },
+  });
+
+  const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const cleaned = raw.replace(/```json\n?|```\n?/g, "").trim();
+  const cards = JSON.parse(cleaned);
+
+  return {
+    cards: cards.map((card: Record<string, unknown>, idx: number) => ({
+      ...card,
+      id: `card_${Date.now()}_${module.id}_${idx}`,
+      moduleId: module.id,
+      order: idx + 1,
+    })),
+    tokens: extractTokens(data),
+  };
+};
+
 export const generateCourse = async (
   prompt: Record<string, unknown>
 ): Promise<{ cards: Record<string, unknown>[]; tokens: number }> => {
@@ -314,15 +433,45 @@ Return ONLY the JSON array with exactly ${cardCount} cards.
 export const generateFullCourse = async (
   prompt: Record<string, unknown>,
   onProgress: (step: string, pct: number) => void
-): Promise<{ cards: Record<string, unknown>[]; totalTokens: number }> => {
+): Promise<{ cards: Record<string, unknown>[]; modules: any[]; totalTokens: number }> => {
   let totalTokens = 0;
 
-  // Step 1 — Generate all cards
-  onProgress("✨ AI is writing your cards...", 15);
-  const { cards, tokens: cardTokens } = await generateCourse(prompt);
-  totalTokens += cardTokens;
-  onProgress("📝 Cards ready!", 30);
+  // Step 1 — Generate course blueprint (modules plan)
+  onProgress("🧠 Designing your course structure...", 8);
+  let blueprint: any = null;
+  let allCards: Record<string, unknown>[] = [];
 
+  try {
+    const { modules: bpModules, tokens: bpTokens } = await generateCourseBlueprint(prompt);
+    blueprint = bpModules;
+    totalTokens += bpTokens;
+
+    // Step 2 — Generate cards module by module
+    for (let i = 0; i < blueprint.length; i++) {
+      const module = blueprint[i];
+      const prevTitle = i > 0 ? blueprint[i - 1].title : null;
+      const nextTitle = i < blueprint.length - 1 ? blueprint[i + 1].title : null;
+      const pct = 15 + ((i + 1) / blueprint.length) * 20;
+
+      onProgress(`✨ Writing Module ${i + 1}: ${module.title}...`, pct);
+
+      const { cards: moduleCards, tokens: moduleTokens } = await generateModuleCards(
+        module, prompt, prevTitle, nextTitle
+      );
+      totalTokens += moduleTokens;
+      allCards.push(...moduleCards);
+    }
+  } catch (e) {
+    console.error("Blueprint generation failed — FULL ERROR:", e);
+    throw new Error(`Course generation failed: ${e instanceof Error ? e.message : "Unknown error"}`);
+  }
+
+  // Re-order all cards globally
+  allCards = allCards.map((card, idx) => ({ ...card, order: idx + 1 }));
+
+  onProgress("📝 Cards ready!", 35);
+
+  const cards = allCards;
   const topic = prompt.skill as string;
 
   // Step 2 — Generate AI images for ALL INFO cards
@@ -378,7 +527,7 @@ export const generateFullCourse = async (
   }
 
   onProgress("💾 Saving your course...", 88);
-  return { cards, totalTokens };
+  return { cards, modules: blueprint ?? [], totalTokens };
 };
 
 export const generateCardImage = async (

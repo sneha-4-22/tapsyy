@@ -9,7 +9,7 @@ import {
   Brain, Award, Zap, Layers,
 } from "lucide-react";
 import { Client, Databases, ID, Query } from "appwrite";
-import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards, updateCourseAdaptiveMode, loadAdaptiveCards, getAssessmentCache, saveAssessmentCache, saveModules, getModules } from "@/services/courseService";
+import { getCourseCards, getCourse, updateCard, deleteCard, reorderCards, updateCourseAdaptiveMode, loadAdaptiveCards, getAssessmentCache, saveAssessmentCache, saveModules, getModules, createModule, updateModule, deleteModule } from "@/services/courseService";
 import { generateAssessmentFromContent, type AssessmentQuestion } from "@/components/Assessment";
 import type { Course, CourseCard } from "@/types";
 import { toast } from "@/hooks/use-toast";
@@ -658,8 +658,52 @@ const CourseEditor = () => {
   const [editingQuestion, setEditingQuestion] = useState<AssessmentQuestion | null>(null);
   const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
   const [selectedModule, setSelectedModule] = useState<string>("all");
+  const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
+  const [editingModuleTitle, setEditingModuleTitle] = useState<string>("");
+  const [addingModule, setAddingModule] = useState(false);
+  const [newModuleTitle, setNewModuleTitle] = useState("");
+const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const handleModuleRename = async (moduleId: string, newTitle: string) => {
+    if (!newTitle.trim()) { setEditingModuleId(null); return; }
+    await updateModule(moduleId, newTitle.trim());
+    setCourse(prev => prev ? {
+      ...prev,
+      modules: prev.modules?.map(m => m.id === moduleId ? { ...m, title: newTitle.trim() } : m),
+    } : prev);
+    setEditingModuleId(null);
+    toast({ title: "Module renamed ✅" });
+  };
+
+  const handleModuleDelete = async (moduleId: string) => {
+    if (!id) return;
+    const mod = course?.modules?.find(m => m.id === moduleId);
+    const cardCount = cards.filter(c => (c as any).moduleId === moduleId).length;
+    await deleteModule(id, moduleId);
+    setCards(prev => prev.map(c => (c as any).moduleId === moduleId ? { ...c, moduleId: undefined } : c));
+    setCourse(prev => prev ? {
+      ...prev,
+      modules: prev.modules?.filter(m => m.id !== moduleId),
+    } : prev);
+    if (selectedModule === moduleId) setSelectedModule("all");
+    toast({ title: "Module deleted" });
+  };
+
+  const handleModuleCreate = async () => {
+    if (!id || !newModuleTitle.trim()) return;
+    const order = (course?.modules?.length ?? 0) + 1;
+    const newMod = await createModule(id, newModuleTitle.trim(), order);
+    setCourse(prev => prev ? {
+      ...prev,
+      modules: [...(prev.modules ?? []), newMod],
+    } : prev);
+    setNewModuleTitle("");
+    setAddingModule(false);
+    setSelectedModule(newMod.id);
+    toast({ title: `Module "${newMod.title}" created ✅` });
+  };
 
   useEffect(() => {
     if (id) {
@@ -763,14 +807,14 @@ const CourseEditor = () => {
     else if (type === "podcast") newCard = { type: "podcast", title: "Deep Dive: Real-world Applications", order } as any;
     else return;
     try {
-      const data: Record<string, unknown> = { courseId: id, type: newCard.type, order };
+      const data: Record<string, unknown> = { courseId: id, type: newCard.type, order, ...(selectedModule !== "all" ? { moduleId: selectedModule } : {}) };
       if (type === "info") { data.title = (newCard as any).title; data.body = (newCard as any).body; data.emoji = (newCard as any).emoji; }
       if (type === "video") { data.title = (newCard as any).title; data.body = (newCard as any).body; data.videoUrl = (newCard as any).videoUrl; }
       if (type === "quiz") { data.question = (newCard as any).question; data.options = JSON.stringify((newCard as any).options); data.explanation = (newCard as any).explanation; }
       if (type === "poll") { data.question = (newCard as any).question; data.options = JSON.stringify((newCard as any).options); }
       if (type === "podcast") { data.title = (newCard as any).title; }
       const created = await db.createDocument(DB_ID, "cards", ID.unique(), data);
-      const parsed = { id: created.$id, courseId: id, ...newCard } as CourseCard;
+      const parsed = { id: created.$id, courseId: id, ...newCard, ...(selectedModule !== "all" ? { moduleId: selectedModule } : {}) } as CourseCard;
       if (insertAtIndex !== null) {
         const nc = [...cards]; nc.splice(insertAtIndex + 1, 0, parsed); setCards(nc);
         await reorderCards(nc.map((c, i) => ({ id: c.id, order: i + 1 })));
@@ -998,9 +1042,9 @@ const CourseEditor = () => {
               </button>
             </div>
 
-            {/* Module filter tabs — only show if modules exist */}
-            {editorTab === "cards" && modules.length > 0 && (
-              <div className="flex items-center gap-1 p-1 rounded-xl overflow-x-auto [&::-webkit-scrollbar]:hidden" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
+            {/* Module filter tabs — inline rename + delete + add */}
+            {editorTab === "cards" && (
+              <div className="flex items-center gap-1 p-1 rounded-xl overflow-x-auto flex-nowrap [&::-webkit-scrollbar]:hidden" style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
                 <Layers className="w-3.5 h-3.5 text-muted-foreground ml-1 shrink-0" />
                 <button
                   onClick={() => setSelectedModule("all")}
@@ -1010,16 +1054,72 @@ const CourseEditor = () => {
                 </button>
                 {modules.map(m => {
                   const count = cards.filter(c => (c as any).moduleId === m.id).length;
+                  const isEditing = editingModuleId === m.id;
                   return (
-                    <button
-                      key={m.id}
-                      onClick={() => setSelectedModule(m.id)}
-                      className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 whitespace-nowrap ${selectedModule === m.id ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
-                    >
-                      {m.title} ({count})
-                    </button>
+                    <div key={m.id} className="relative group/mod shrink-0">
+                      {isEditing ? (
+                        <input
+                          autoFocus
+                          value={editingModuleTitle}
+                          onChange={e => setEditingModuleTitle(e.target.value)}
+                          onBlur={() => handleModuleRename(m.id, editingModuleTitle)}
+                          onKeyDown={e => {
+                            if (e.key === "Enter") handleModuleRename(m.id, editingModuleTitle);
+                            if (e.key === "Escape") setEditingModuleId(null);
+                          }}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/20 text-primary border border-primary/40 outline-none w-28"
+                        />
+                      ) : (
+                        <button
+                          onClick={() => setSelectedModule(m.id)}
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap group/tab ${selectedModule === m.id ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
+                        >
+                          {m.title} ({count})
+<span
+  role="button"
+  onClick={e => { e.stopPropagation(); setEditingModuleId(m.id); setEditingModuleTitle(m.title); }}
+  className="opacity-0 group-hover/tab:opacity-60 hover:!opacity-100 transition-opacity ml-0.5"
+  title="Rename"
+>
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+</span>
+<span
+  role="button"
+  onClick={e => { e.stopPropagation(); setConfirmDeleteModuleId(m.id); }}
+  className="opacity-0 group-hover/tab:opacity-60 hover:!opacity-100 hover:text-red-400 transition-opacity ml-0.5"
+  title="Delete module"
+>
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
+</span>
+   </button>
+                      )}
+                    
+                    </div>
                   );
                 })}
+                {/* Add Module */}
+                {addingModule ? (
+                  <input
+                    autoFocus
+                    value={newModuleTitle}
+                    onChange={e => setNewModuleTitle(e.target.value)}
+                    onBlur={() => { if (newModuleTitle.trim()) handleModuleCreate(); else setAddingModule(false); }}
+                    onKeyDown={e => {
+                      if (e.key === "Enter") handleModuleCreate();
+                      if (e.key === "Escape") { setAddingModule(false); setNewModuleTitle(""); }
+                    }}
+                    placeholder="Module name..."
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-secondary/10 text-secondary border border-secondary/30 outline-none w-32 placeholder:text-secondary/40"
+                  />
+                ) : (
+                  <button
+                    onClick={() => setAddingModule(true)}
+                    className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-bold text-muted-foreground hover:text-secondary hover:bg-secondary/10 transition-all shrink-0 whitespace-nowrap"
+                    title="Add new module"
+                  >
+                    <Plus className="w-3 h-3" /> Module
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1410,7 +1510,44 @@ const CourseEditor = () => {
         {showAddCardModal && <AddCardTypeModal onSelect={handleAddCard} onClose={() => { setShowAddCardModal(false); setInsertAtIndex(null); }} />}
       </AnimatePresence>
       <AnimatePresence>
-        {editingCard && <EditCardModal card={editingCard} onSave={handleSaveCard} onClose={() => setEditingCard(null)} />}
+        {editingCard && <EditCardModal card={editingCard} onSave={handleSaveCard} onClose={() => setEditingCard(null)} modules={modules} />}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {confirmDeleteModuleId && (
+          <div className="fixed inset-0 flex items-end justify-center z-50 pb-8 pointer-events-none">
+            <motion.div
+              initial={{ opacity: 0, y: 20, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 20, scale: 0.95 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-auto flex items-center gap-4 px-5 py-3.5 rounded-2xl shadow-2xl border border-white/10"
+              style={{ background: "var(--bg-card)", backdropFilter: "blur(20px)" }}
+            >
+              <div className="w-8 h-8 rounded-xl bg-red-500/10 flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4 text-red-400" />
+              </div>
+              <div>
+                <p className="text-sm font-bold" style={{ color: "var(--fg)" }}>Delete this module?</p>
+                <p className="text-[11px] text-muted-foreground">Cards will lose their module tag</p>
+              </div>
+              <div className="flex items-center gap-2 ml-2">
+                <button
+                  onClick={() => setConfirmDeleteModuleId(null)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-muted-foreground hover:text-foreground border border-white/10 hover:bg-white/5 transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => { handleModuleDelete(confirmDeleteModuleId); setConfirmDeleteModuleId(null); }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-red-500/20 text-red-400 border border-red-500/30 hover:bg-red-500/30 transition-all"
+                >
+                  Delete
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
       </AnimatePresence>
     </div>
   );

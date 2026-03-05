@@ -3,13 +3,12 @@ import { useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "@/hooks/use-toast";
 import {
-  Share2, Mail, User, ArrowRight, ChevronUp, ChevronDown,
-  ChevronLeft, ChevronRight, Rows3, GalleryHorizontal, Star,
-  Menu, X, Check, Layout, ListFilter, Brain, Zap,
+  Share2, Mail, User, ArrowRight, ChevronLeft, ChevronRight, Rows3, GalleryHorizontal, Star,
+  Menu, X, Check, Layout, ListFilter, Brain, Zap, Layers,
 } from "lucide-react";
-import { getCourseByShareId, getCourseCards, getAssessmentCache, saveAssessmentCache } from "@/services/courseService";
+import { getCourseByShareId, getCourseCards, getAssessmentCache, saveAssessmentCache, getModules } from "@/services/courseService";
 import { Client, Databases, ID, Account, Query } from "appwrite";
-import type { Course, CourseCard } from "@/types";
+import type { Course, CourseCard, CourseModule } from "@/types";
 import PodcastCard from "@/components/PodcastCard";
 import renderMarkdownText from "@/components/renderMarkdown";
 import { rewriteCardsForLearner } from "@/services/adaptiveService";
@@ -41,7 +40,16 @@ interface CardActivity {
   pollVote?: number;
 }
 
-type LearnerPhase = "email" | "pre-assessment" | "personalising" | "learning" | "post-assessment" | "simulation" | "certificate" | "report";
+type LearnerPhase =
+  | "email"
+  | "pre-assessment"
+  | "personalising"
+  | "learning"
+  | "module-transition"
+  | "post-assessment"
+  | "simulation"
+  | "certificate"
+  | "report";
 
 const ensureAnonSession = async (): Promise<void> => {
   try {
@@ -139,6 +147,183 @@ const trackByEmail = async (
   }
 };
 
+// ─── Module Transition Screen ─────────────────────────────────────────────────
+const ModuleTransitionScreen = ({
+  completedModule,
+  nextModule,
+  nextModuleCardCount,
+  totalModules,
+  currentModuleIndex,
+  onContinue,
+}: {
+  completedModule: CourseModule | null;
+  nextModule: CourseModule | null;
+  nextModuleCardCount: number;
+  totalModules: number;
+  currentModuleIndex: number;
+  onContinue: () => void;
+}) => {
+  return (
+    <motion.div
+      key="module-transition"
+      initial={{ opacity: 0, scale: 0.92, y: 60 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.92, y: -60 }}
+      transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
+      className="absolute inset-0 flex flex-col items-center justify-center p-4"
+    >
+      {/* Confetti burst */}
+      <div className="fixed inset-0 pointer-events-none z-50">
+        {Array.from({ length: 28 }).map((_, i) => (
+          <motion.div
+            key={i}
+            className="absolute w-2 h-2 rounded-full"
+            initial={{ top: "50%", left: `${20 + Math.random() * 60}%`, opacity: 1, scale: 0 }}
+            animate={{ top: `${-10 + Math.random() * 30}%`, opacity: 0, scale: 1, rotate: Math.random() * 360 }}
+            transition={{ duration: 1.2 + Math.random() * 0.8, delay: Math.random() * 0.3, ease: "easeOut" }}
+            style={{ backgroundColor: ["#C6FF00", "#A78BFA", "#FF6B6B", "#4ADE80", "#FBBF24"][i % 5] }}
+          />
+        ))}
+      </div>
+
+      <div
+        className="glass-card relative w-full flex flex-col items-center shadow-2xl rounded-[32px] overflow-hidden"
+        style={{
+          maxWidth: "420px",
+          padding: "40px 32px",
+          boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)",
+        }}
+      >
+        {/* Top accent line */}
+        <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent" />
+
+        {/* Module complete badge */}
+        <motion.div
+          initial={{ scale: 0, rotate: -20 }}
+          animate={{ scale: 1, rotate: 0 }}
+          transition={{ type: "spring", stiffness: 300, delay: 0.15 }}
+          className="w-20 h-20 rounded-3xl flex items-center justify-center text-4xl mb-6 shadow-xl"
+          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}
+        >
+          ✅
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.25 }}
+          className="text-center mb-6"
+        >
+          <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-2">
+            Module {currentModuleIndex} Complete
+          </p>
+          {completedModule && (
+            <h2 className="font-heading text-2xl font-bold leading-tight mb-2" style={{ color: "var(--fg)" }}>
+              {completedModule.title}
+            </h2>
+          )}
+          {completedModule?.objective && (
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {completedModule.objective}
+            </p>
+          )}
+        </motion.div>
+
+        {/* Module progress bar */}
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.35 }}
+          className="w-full mb-8"
+        >
+          <div className="flex justify-between items-center mb-2">
+            <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest">
+              Course Progress
+            </span>
+            <span className="text-[10px] font-mono text-primary font-bold">
+              {currentModuleIndex}/{totalModules} modules
+            </span>
+          </div>
+          <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ background: "var(--muted)" }}>
+            <motion.div
+              initial={{ width: `${((currentModuleIndex - 1) / totalModules) * 100}%` }}
+              animate={{ width: `${(currentModuleIndex / totalModules) * 100}%` }}
+              transition={{ duration: 0.8, delay: 0.4, ease: "easeOut" }}
+              className="h-full bg-primary rounded-full"
+            />
+          </div>
+          <div className="flex justify-between mt-2">
+            {Array.from({ length: totalModules }).map((_, i) => (
+              <div
+                key={i}
+                className="flex flex-col items-center gap-1"
+              >
+                <div
+                  className="w-2 h-2 rounded-full transition-all"
+                  style={{
+                    background: i < currentModuleIndex ? "var(--primary)" : "var(--border-strong)",
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </motion.div>
+
+        {/* Next module preview */}
+        {nextModule && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.45 }}
+            className="w-full mb-6 p-4 rounded-2xl"
+            style={{ background: "var(--muted)", border: "1px solid var(--border)" }}
+          >
+            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">
+              Up Next
+            </p>
+            <div className="flex items-start gap-3">
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                style={{ background: "color-mix(in srgb, var(--secondary) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--secondary) 20%, transparent)" }}
+              >
+                <Layers className="w-4 h-4 text-secondary" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-bold truncate" style={{ color: "var(--fg)" }}>
+                  {nextModule.title}
+                </p>
+                {nextModule.objective && (
+                  <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">
+                    {nextModule.objective}
+                  </p>
+                )}
+                <p className="text-[10px] text-secondary font-bold mt-1">
+                  {nextModuleCardCount} card{nextModuleCardCount !== 1 ? "s" : ""}
+                </p>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        <motion.button
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.5 }}
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.97 }}
+          onClick={onContinue}
+          className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-heading font-bold text-base shadow-xl"
+          style={{ background: "var(--primary)", color: "var(--primary-foreground)" }}
+        >
+          {nextModule ? "Start Next Module" : "Finish Course"}
+          <ChevronRight className="w-5 h-5" />
+        </motion.button>
+      </div>
+    </motion.div>
+  );
+};
+
+// ─── Learning Curve Report ────────────────────────────────────────────────────
 const LearningCurveReport = ({
   preScore, postScore, courseName, onShare, onCertificate,
 }: {
@@ -253,6 +438,7 @@ const LearningCurveReport = ({
   );
 };
 
+// ─── Email Gate ───────────────────────────────────────────────────────────────
 const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: string, name: string) => void }) => {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -356,92 +542,27 @@ const EmailGate = ({ course, onEnter }: { course: Course; onEnter: (email: strin
   );
 };
 
-// ─── THE UNIVERSAL CARD SHELL ─────────────────────────────────────────────────
-// Used for learning cards, assessment, simulation — all phases get same shell.
-interface CardShellProps {
-  children: React.ReactNode;
-  headerLeft: React.ReactNode;   // what goes in the top-left of the header bar
-  headerRight: React.ReactNode;  // what goes in the top-right of the header bar
-  footerLeft?: React.ReactNode;
-  footerCenter?: React.ReactNode;
-  footerRight?: React.ReactNode;
-  animKey: string;
-  direction?: "up" | "down" | "left" | "right";
-}
-
-const CardShell = ({
-  children,
-  headerLeft,
-  headerRight,
-  footerLeft,
-  footerCenter,
-  footerRight,
-  animKey,
-  direction = "up",
-}: CardShellProps) => {
-  const initY = direction === "up" ? 100 : direction === "down" ? -100 : 0;
-  const initX = direction === "left" ? 200 : direction === "right" ? -200 : 0;
-  const exitY = direction === "up" ? -100 : direction === "down" ? 100 : 0;
-  const exitX = direction === "left" ? -200 : direction === "right" ? 200 : 0;
-
-  return (
-    <motion.div
-      key={animKey}
-      initial={{ opacity: 0, scale: 0.92, y: initY, x: initX }}
-      animate={{ opacity: 1, scale: 1, y: 0, x: 0 }}
-      exit={{ opacity: 0, scale: 0.92, y: exitY, x: exitX }}
-      transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-      className="absolute inset-0 flex flex-col items-center justify-center p-4"
-    >
-      <div
-        className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
-        style={{
-          maxWidth: "420px",
-          height: "calc(100vh - 120px)",
-          maxHeight: "780px",
-          boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)",
-        }}
-      >
-        {/* Top header bar — same as learning cards */}
-        <div
-          className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
-          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}
-        >
-          <div className="flex items-center gap-2">{headerLeft}</div>
-          <div className="flex items-center gap-1">{headerRight}</div>
-        </div>
-
-        {/* Scrollable content area */}
-        <div className="flex-1 overflow-y-auto flex flex-col min-h-0">
-          {children}
-        </div>
-
-        {/* Bottom nav — same as learning cards */}
-        {(footerLeft !== undefined || footerCenter !== undefined || footerRight !== undefined) && (
-          <div
-            className="shrink-0 flex items-center justify-between px-4 py-3"
-            style={{ borderTop: "1px solid var(--border)" }}
-          >
-            <div style={{ minWidth: "80px" }}>{footerLeft}</div>
-            <div className="flex items-center gap-1.5">{footerCenter}</div>
-            <div style={{ minWidth: "80px" }} className="flex justify-end">{footerRight}</div>
-          </div>
-        )}
-      </div>
-    </motion.div>
-  );
-};
-
+// ─── Main LearnerView ─────────────────────────────────────────────────────────
 const LearnerView = () => {
   const { shareId } = useParams<{ shareId: string }>();
   const [course, setCourse] = useState<Course | null>(null);
   const [allCards, setAllCards] = useState<CourseCard[]>([]);
   const [adaptiveCards, setAdaptiveCards] = useState<CourseCard[]>([]);
+  const [modules, setModules] = useState<CourseModule[]>([]);
   const [simulationResponses, setSimulationResponses] = useState<SimulationResponse[]>([]);
 
   const [phase, setPhase] = useState<LearnerPhase>("email");
   const [learnerEmail, setLearnerEmail] = useState<string | null>(null);
   const [learnerName, setLearnerName] = useState<string>("");
+
+  // Module transition state
+  const [pendingTransition, setPendingTransition] = useState<{
+    completedModule: CourseModule | null;
+    nextModule: CourseModule | null;
+    nextCardIndex: number;
+    nextModuleCardCount: number;
+    completedModuleIndex: number;
+  } | null>(null);
 
   const [preScore, setPreScore] = useState<number | null>(null);
   const [postScore, setPostScore] = useState<number | null>(null);
@@ -466,6 +587,31 @@ const LearnerView = () => {
   const touchStartY = useRef<number>(0);
   const touchStartX = useRef<number>(0);
 
+  // ── Helper: get module for a card ──
+  const getCardModule = (card: CourseCard): CourseModule | null => {
+    const moduleId = (card as any).moduleId;
+    if (!moduleId) return null;
+    return modules.find((m) => m.id === moduleId) ?? null;
+  };
+
+  // ── Helper: get module index (1-based) among modules that have cards ──
+  const getModulesWithCards = (cards: CourseCard[]): CourseModule[] => {
+    if (modules.length === 0) return [];
+    const moduleIdsWithCards = new Set(cards.map((c) => (c as any).moduleId).filter(Boolean));
+    return modules.filter((m) => moduleIdsWithCards.has(m.id));
+  };
+
+  // ── Helper: is this card the LAST card of its module? ──
+  const isLastCardOfModule = (cardIdx: number, cards: CourseCard[]): boolean => {
+    const card = cards[cardIdx];
+    const moduleId = (card as any).moduleId;
+    if (!moduleId) return false;
+    const nextCard = cards[cardIdx + 1];
+    if (!nextCard) return false; // last card overall — handled separately
+    const nextModuleId = (nextCard as any).moduleId;
+    return moduleId !== nextModuleId;
+  };
+
   useEffect(() => {
     if (adaptiveCards.length === 0) return;
     setCardActivity(
@@ -489,6 +635,8 @@ const LearnerView = () => {
             const savedStarred = localStorage.getItem(`tapsy_starred_${c.id}`);
             if (savedStarred) setStarred(new Set(JSON.parse(savedStarred)));
           });
+          // Load modules
+          getModules(c.id).then((mods) => setModules(mods));
         }
       });
     });
@@ -498,19 +646,9 @@ const LearnerView = () => {
     if (!course || !learnerEmail || !shareId || phase === "email" || phase === "pre-assessment") return;
     const completed = phase === "report";
     trackByEmail(
-      learnerEmail,
-      learnerName,
-      course.id,
-      shareId,
-      current,
-      completed,
-      cardActivity,
-      preScore ?? undefined,
-      postScore ?? undefined,
-      preQuestions,
-      preAnswers,
-      undefined,
-      simulationResponses.length > 0 ? simulationResponses : undefined
+      learnerEmail, learnerName, course.id, shareId, current, completed, cardActivity,
+      preScore ?? undefined, postScore ?? undefined, preQuestions, preAnswers,
+      undefined, simulationResponses.length > 0 ? simulationResponses : undefined
     );
   }, [current, cardActivity, phase, postScore]);
 
@@ -623,12 +761,50 @@ const LearnerView = () => {
   const goNext = () => {
     setSelectedAnswer(null);
     const nextIdx = current + 1;
-    markCardReached(nextIdx);
-    setCurrent(nextIdx);
+
+    // Course finished
     if (nextIdx >= adaptiveCards.length) {
+      markCardReached(nextIdx);
       setShowConfetti(true);
       setPhase("simulation");
+      return;
     }
+
+    // Check if we're crossing a module boundary
+    const modulesWithCards = getModulesWithCards(adaptiveCards);
+    const hasModules = modulesWithCards.length > 0;
+
+    if (hasModules && isLastCardOfModule(current, adaptiveCards)) {
+      const currentCard = adaptiveCards[current];
+      const nextCard = adaptiveCards[nextIdx];
+      const completedMod = getCardModule(currentCard);
+      const nextMod = getCardModule(nextCard);
+
+      // Count cards in next module
+      const nextModuleId = (nextCard as any).moduleId;
+      const nextModuleCardCount = nextModuleId
+        ? adaptiveCards.filter((c) => (c as any).moduleId === nextModuleId).length
+        : 0;
+
+      // Figure out completed module index (1-based among modules with cards)
+      const completedModIdx = completedMod
+        ? modulesWithCards.findIndex((m) => m.id === completedMod.id) + 1
+        : 0;
+
+      markCardReached(nextIdx);
+      setPendingTransition({
+        completedModule: completedMod,
+        nextModule: nextMod,
+        nextCardIndex: nextIdx,
+        nextModuleCardCount,
+        completedModuleIndex: completedModIdx,
+      });
+      setPhase("module-transition");
+      return;
+    }
+
+    markCardReached(nextIdx);
+    setCurrent(nextIdx);
   };
 
   const goPrev = () => {
@@ -637,6 +813,13 @@ const LearnerView = () => {
     markCardReached(prevIdx);
     setCurrent(prevIdx);
     setShowConfetti(false);
+  };
+
+  const handleModuleTransitionContinue = () => {
+    if (!pendingTransition) return;
+    setCurrent(pendingTransition.nextCardIndex);
+    setPendingTransition(null);
+    setPhase("learning");
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -696,6 +879,7 @@ const LearnerView = () => {
     return total === 0 ? 0 : Math.round((votes / total) * 100);
   };
 
+  // ── Card content renderer (unchanged) ────────────────────────────────────────
   const renderCardContent = (card: CourseCard) => {
     if (card.type === "podcast") {
       const c = card as any;
@@ -833,6 +1017,23 @@ const LearnerView = () => {
     return null;
   };
 
+  // ── Derived module info for current card ─────────────────────────────────────
+  const currentCardModule = adaptiveCards[current] ? getCardModule(adaptiveCards[current]) : null;
+  const modulesWithCards = getModulesWithCards(adaptiveCards);
+  const hasModules = modulesWithCards.length > 0;
+
+  // Current module index (1-based) and card position within module
+  const currentModuleIndex = currentCardModule
+    ? modulesWithCards.findIndex((m) => m.id === currentCardModule.id) + 1
+    : null;
+  const cardsInCurrentModule = currentCardModule
+    ? adaptiveCards.filter((c) => (c as any).moduleId === currentCardModule.id)
+    : [];
+  const cardPositionInModule = currentCardModule
+    ? cardsInCurrentModule.findIndex((c) => c.id === adaptiveCards[current]?.id) + 1
+    : null;
+
+  // ── Early exits ───────────────────────────────────────────────────────────────
   if (!course) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -971,11 +1172,7 @@ const LearnerView = () => {
     );
   }
 
-  // ── ALL CARD-BASED PHASES (learning, pre-assessment, post-assessment, simulation) ──
-  // They all use the same full-screen layout with same header
-  const isLast = current >= adaptiveCards.length - 1;
-
-  // Progress dots for learning cards
+  // ── LEARNING progress dots ────────────────────────────────────────────────────
   const LearningProgressDots = ({ total, current: cur }: { total: number; current: number }) => (
     <div className="flex items-center gap-1.5">
       {Array.from({ length: Math.min(total, 5) }).map((_, i) => (
@@ -989,6 +1186,9 @@ const LearnerView = () => {
     </div>
   );
 
+  const isLast = current >= adaptiveCards.length - 1;
+
+  // ── FULL SCREEN WRAPPER ───────────────────────────────────────────────────────
   return (
     <div
       className="fixed inset-0 flex flex-col overflow-hidden"
@@ -1014,7 +1214,7 @@ const LearnerView = () => {
         </div>
       )}
 
-      {/* ── TOP HEADER — shared by all card phases ── */}
+      {/* ── TOP HEADER ── */}
       <header className="flex items-center justify-between px-6 pt-safe pt-6 pb-4 z-40 shrink-0">
         {phase === "learning" ? (
           <>
@@ -1025,7 +1225,15 @@ const LearnerView = () => {
               <div>
                 <h1 className="text-sm font-bold truncate max-w-[120px] sm:max-w-[200px]">{course.title}</h1>
                 <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold">
-                  Card {Math.min(current + 1, adaptiveCards.length)} of {adaptiveCards.length}
+                  {/* Module-aware subtitle */}
+                  {hasModules && currentCardModule ? (
+                    <>
+                      <span className="text-secondary">{currentCardModule.title}</span>
+                      {" · "}Card {cardPositionInModule}/{cardsInCurrentModule.length}
+                    </>
+                  ) : (
+                    <>Card {Math.min(current + 1, adaptiveCards.length)} of {adaptiveCards.length}</>
+                  )}
                   {course.adaptiveMode && adaptiveCards.length < allCards.length && (
                     <span className="text-primary ml-1">· Adaptive</span>
                   )}
@@ -1060,7 +1268,7 @@ const LearnerView = () => {
         )}
       </header>
 
-      {/* ── DRAWER NAV (learning only) ── */}
+      {/* ── DRAWER NAV ── */}
       <AnimatePresence>
         {showNav && (
           <>
@@ -1072,7 +1280,7 @@ const LearnerView = () => {
               className="fixed inset-y-0 left-0 w-full max-w-[320px] z-[70] flex flex-col p-6 shadow-2xl"
               style={{ background: "var(--header-bg)", borderRight: "1px solid var(--border)" }}
             >
-              <div className="flex items-center justify-between mb-8">
+              <div className="flex items-center justify-between mb-6">
                 <div>
                   <h2 className="font-heading font-bold text-xl">Deck Explorer</h2>
                   <p className="text-xs text-muted-foreground mt-1">Navigate through cards</p>
@@ -1081,7 +1289,8 @@ const LearnerView = () => {
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <div className="flex items-center gap-2 mb-6">
+
+              <div className="flex items-center gap-2 mb-4">
                 <button onClick={() => setFilterStarred(!filterStarred)}
                   className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl border text-xs font-bold transition-all ${filterStarred ? "bg-yellow-400/10 border-yellow-400/30 text-yellow-400" : "text-muted-foreground"}`}
                   style={!filterStarred ? { background: "var(--muted)", borderColor: "var(--border)" } : {}}>
@@ -1089,34 +1298,136 @@ const LearnerView = () => {
                   {filterStarred ? "Showing Starred" : "Filter Starred"}
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto pr-2 space-y-2">
-                {adaptiveCards.map((card, i) => {
-                  const isStarred = starred.has(card.id);
-                  if (filterStarred && !isStarred) return null;
-                  const isCurrent = current === i;
-                  return (
-                    <button key={card.id} onClick={() => { setCurrent(i); setShowNav(false); markCardReached(i); }}
-                      className={`w-full flex items-center gap-4 p-3 rounded-2xl border transition-all text-left group ${isCurrent ? "bg-primary/10 border-primary/30 ring-1 ring-primary/20" : "hover:opacity-80"}`}
-                      style={!isCurrent ? { background: "var(--muted)", borderColor: "var(--border)" } : {}}>
-                      <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold border transition-colors ${isCurrent ? "bg-primary text-primary-foreground border-primary/20" : "text-muted-foreground"}`}
-                        style={!isCurrent ? { background: "var(--bg-card)", borderColor: "var(--border)" } : {}}>
-                        {i + 1}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className={`text-sm font-bold truncate ${isCurrent ? "text-primary" : ""}`}>
-                          {card.type === "quiz" || card.type === "poll" ? card.question : card.title}
-                        </p>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">{card.type}</span>
-                          {isStarred && <Star className="w-2.5 h-2.5 fill-yellow-400 text-yellow-400" />}
+
+              <div className="flex-1 overflow-y-auto pr-2 space-y-1">
+                {/* Render cards grouped by module if modules exist */}
+                {hasModules ? (
+                  <>
+                    {modulesWithCards.map((mod, modIdx) => {
+                      const modCards = adaptiveCards
+                        .map((card, globalIdx) => ({ card, globalIdx }))
+                        .filter(({ card }) => (card as any).moduleId === mod.id);
+
+                      if (filterStarred && !modCards.some(({ card }) => starred.has(card.id))) return null;
+
+                      return (
+                        <div key={mod.id} className="mb-3">
+                          {/* Module header */}
+                          <div className="flex items-center gap-2 px-2 py-1.5 mb-1">
+                            <div className="w-4 h-4 rounded-md flex items-center justify-center shrink-0"
+                              style={{ background: "color-mix(in srgb, var(--secondary) 15%, transparent)" }}>
+                              <Layers className="w-2.5 h-2.5 text-secondary" />
+                            </div>
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-secondary truncate">
+                              {mod.title}
+                            </span>
+                            <span className="text-[9px] text-muted-foreground ml-auto shrink-0">
+                              {modCards.length} cards
+                            </span>
+                          </div>
+
+                          {/* Cards in this module */}
+                          {modCards.map(({ card, globalIdx }) => {
+                            if (filterStarred && !starred.has(card.id)) return null;
+                            const isCurrent = current === globalIdx;
+                            const isStarred = starred.has(card.id);
+                            return (
+                              <button key={card.id} onClick={() => { setCurrent(globalIdx); setShowNav(false); markCardReached(globalIdx); }}
+                                className={`w-full flex items-center gap-3 p-2.5 rounded-xl border transition-all text-left group mb-1 ${isCurrent ? "bg-primary/10 border-primary/30 ring-1 ring-primary/20" : "hover:opacity-80"}`}
+                                style={!isCurrent ? { background: "var(--muted)", borderColor: "var(--border)" } : {}}>
+                                <div className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-[10px] font-bold border transition-colors ${isCurrent ? "bg-primary text-primary-foreground border-primary/20" : "text-muted-foreground"}`}
+                                  style={!isCurrent ? { background: "var(--bg-card)", borderColor: "var(--border)" } : {}}>
+                                  {globalIdx + 1}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className={`text-xs font-bold truncate ${isCurrent ? "text-primary" : ""}`}>
+                                    {card.type === "quiz" || card.type === "poll" ? (card as any).question : (card as any).title}
+                                  </p>
+                                  <div className="flex items-center gap-1.5 mt-0.5">
+                                    <span className="text-[9px] uppercase tracking-wider text-muted-foreground font-bold">{card.type}</span>
+                                    {isStarred && <Star className="w-2 h-2 fill-yellow-400 text-yellow-400" />}
+                                  </div>
+                                </div>
+                                {globalIdx < current && !isCurrent && <Check className="w-3.5 h-3.5 text-primary opacity-50 shrink-0" />}
+                              </button>
+                            );
+                          })}
                         </div>
-                      </div>
-                      {i < current && !isCurrent && <Check className="w-4 h-4 text-primary opacity-50" />}
-                    </button>
-                  );
-                })}
+                      );
+                    })}
+
+                    {/* Unassigned cards (no moduleId) */}
+                    {adaptiveCards
+                      .map((card, globalIdx) => ({ card, globalIdx }))
+                      .filter(({ card }) => !(card as any).moduleId)
+                      .filter(({ card }) => !filterStarred || starred.has(card.id))
+                      .map(({ card, globalIdx }) => {
+                        const isCurrent = current === globalIdx;
+                        const isStarred = starred.has(card.id);
+                        return (
+                          <button key={card.id} onClick={() => { setCurrent(globalIdx); setShowNav(false); markCardReached(globalIdx); }}
+                            className={`w-full flex items-center gap-3 p-2.5 rounded-xl border transition-all text-left mb-1 ${isCurrent ? "bg-primary/10 border-primary/30 ring-1 ring-primary/20" : "hover:opacity-80"}`}
+                            style={!isCurrent ? { background: "var(--muted)", borderColor: "var(--border)" } : {}}>
+                            <div className={`w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-[10px] font-bold border ${isCurrent ? "bg-primary text-primary-foreground border-primary/20" : "text-muted-foreground"}`}
+                              style={!isCurrent ? { background: "var(--bg-card)", borderColor: "var(--border)" } : {}}>
+                              {globalIdx + 1}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className={`text-xs font-bold truncate ${isCurrent ? "text-primary" : ""}`}>
+                                {card.type === "quiz" || card.type === "poll" ? (card as any).question : (card as any).title}
+                              </p>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                <span className="text-[9px] uppercase tracking-wider text-muted-foreground font-bold">{card.type}</span>
+                                {isStarred && <Star className="w-2 h-2 fill-yellow-400 text-yellow-400" />}
+                              </div>
+                            </div>
+                            {globalIdx < current && !isCurrent && <Check className="w-3.5 h-3.5 text-primary opacity-50 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                  </>
+                ) : (
+                  // No modules — flat list (original behaviour)
+                  adaptiveCards.map((card, i) => {
+                    const isStarred = starred.has(card.id);
+                    if (filterStarred && !isStarred) return null;
+                    const isCurrent = current === i;
+                    return (
+                      <button key={card.id} onClick={() => { setCurrent(i); setShowNav(false); markCardReached(i); }}
+                        className={`w-full flex items-center gap-4 p-3 rounded-2xl border transition-all text-left group ${isCurrent ? "bg-primary/10 border-primary/30 ring-1 ring-primary/20" : "hover:opacity-80"}`}
+                        style={!isCurrent ? { background: "var(--muted)", borderColor: "var(--border)" } : {}}>
+                        <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold border transition-colors ${isCurrent ? "bg-primary text-primary-foreground border-primary/20" : "text-muted-foreground"}`}
+                          style={!isCurrent ? { background: "var(--bg-card)", borderColor: "var(--border)" } : {}}>
+                          {i + 1}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className={`text-sm font-bold truncate ${isCurrent ? "text-primary" : ""}`}>
+                            {card.type === "quiz" || card.type === "poll" ? (card as any).question : (card as any).title}
+                          </p>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-bold">{card.type}</span>
+                            {isStarred && <Star className="w-2.5 h-2.5 fill-yellow-400 text-yellow-400" />}
+                          </div>
+                        </div>
+                        {i < current && !isCurrent && <Check className="w-4 h-4 text-primary opacity-50" />}
+                      </button>
+                    );
+                  })
+                )}
               </div>
+
+              {/* Progress bar */}
               <div className="pt-6 mt-6" style={{ borderTop: "1px solid var(--border)" }}>
+                {hasModules && modulesWithCards.length > 0 && (
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold">
+                      Module {currentModuleIndex ?? 1} / {modulesWithCards.length}
+                    </span>
+                    <span className="text-[10px] text-primary font-bold font-mono">
+                      {currentCardModule?.title ?? ""}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "var(--muted)" }}>
                     <div className="h-full bg-primary" style={{ width: `${(Math.min(current + 1, adaptiveCards.length) / adaptiveCards.length) * 100}%` }} />
@@ -1129,23 +1440,19 @@ const LearnerView = () => {
         )}
       </AnimatePresence>
 
-      {/* ── CARD AREA — all phases render here ── */}
+      {/* ── CARD AREA ── */}
       <div className="flex-1 relative overflow-hidden flex flex-col items-center justify-center">
         <AnimatePresence mode="wait">
 
           {/* PRE-ASSESSMENT */}
           {phase === "pre-assessment" && (
-            <motion.div
-              key="pre-assessment"
-              initial={{ opacity: 0, scale: 0.92, y: 80 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: -80 }}
+            <motion.div key="pre-assessment"
+              initial={{ opacity: 0, scale: 0.92, y: 80 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.92, y: -80 }}
               transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
               className="absolute inset-0 flex flex-col items-center justify-center p-4"
             >
               <div className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
                 style={{ maxWidth: "420px", height: "calc(100vh - 120px)", maxHeight: "780px", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
-                {/* Same top header bar as learning cards */}
                 <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
                   style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
                   <div className="flex items-center gap-2">
@@ -1158,7 +1465,6 @@ const LearnerView = () => {
                     ))}
                   </div>
                 </div>
-                {/* Scrollable content */}
                 <div className="flex-1 overflow-y-auto flex flex-col min-h-0">
                   <Assessment
                     courseTitle={course.title}
@@ -1169,18 +1475,14 @@ const LearnerView = () => {
                     cachedQuestions={assessmentQuestions.length > 0 ? assessmentQuestions : undefined}
                   />
                 </div>
-                {/* No bottom nav — Assessment handles its own CTA button */}
               </div>
             </motion.div>
           )}
 
           {/* POST-ASSESSMENT */}
           {phase === "post-assessment" && (
-            <motion.div
-              key="post-assessment"
-              initial={{ opacity: 0, scale: 0.92, y: 80 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: -80 }}
+            <motion.div key="post-assessment"
+              initial={{ opacity: 0, scale: 0.92, y: 80 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.92, y: -80 }}
               transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
               className="absolute inset-0 flex flex-col items-center justify-center p-4"
             >
@@ -1215,11 +1517,8 @@ const LearnerView = () => {
 
           {/* SIMULATION */}
           {phase === "simulation" && (
-            <motion.div
-              key="simulation"
-              initial={{ opacity: 0, scale: 0.92, y: 80 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: -80 }}
+            <motion.div key="simulation"
+              initial={{ opacity: 0, scale: 0.92, y: 80 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.92, y: -80 }}
               transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
               className="absolute inset-0 flex flex-col items-center justify-center p-4"
             >
@@ -1250,7 +1549,19 @@ const LearnerView = () => {
             </motion.div>
           )}
 
-          {/* LEARNING CARDS — vertical or horizontal */}
+          {/* MODULE TRANSITION */}
+          {phase === "module-transition" && pendingTransition && (
+            <ModuleTransitionScreen
+              completedModule={pendingTransition.completedModule}
+              nextModule={pendingTransition.nextModule}
+              nextModuleCardCount={pendingTransition.nextModuleCardCount}
+              totalModules={modulesWithCards.length}
+              currentModuleIndex={pendingTransition.completedModuleIndex}
+              onContinue={handleModuleTransitionContinue}
+            />
+          )}
+
+          {/* LEARNING CARDS — vertical */}
           {phase === "learning" && viewMode === "vertical" && (
             <motion.div key={`v-${current}`}
               initial={{ opacity: 0, scale: 0.9, y: 100 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9, y: -100 }}
@@ -1259,22 +1570,40 @@ const LearnerView = () => {
             >
               <div className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
                 style={{ maxWidth: "420px", height: "calc(100vh - 120px)", maxHeight: "780px", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
+
+                {/* Top bar — module-aware */}
                 <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
                   style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
                   <div className="flex items-center gap-2">
                     <Star onClick={(e) => toggleStar(e, adaptiveCards[current].id)}
                       className={`w-4 h-4 cursor-pointer transition-all ${starred.has(adaptiveCards[current].id) ? "fill-yellow-400 text-yellow-400 scale-110" : "text-muted-foreground hover:text-foreground"}`} />
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Card {current + 1}</span>
+                    {hasModules && currentCardModule ? (
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-secondary truncate max-w-[120px]">
+                        {currentCardModule.title}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Card {current + 1}</span>
+                    )}
                   </div>
-                  <div className="flex gap-1">
-                    {Array.from({ length: Math.min(adaptiveCards.length, 5) }).map((_, i) => (
-                      <div key={i} className={`w-1 h-1 rounded-full ${i === (current % 5) ? "bg-primary" : ""}`} style={i !== (current % 5) ? { background: "var(--border-strong)" } : {}} />
-                    ))}
+                  <div className="flex items-center gap-2">
+                    {hasModules && currentCardModule && (
+                      <span className="text-[9px] font-mono text-muted-foreground">
+                        {cardPositionInModule}/{cardsInCurrentModule.length}
+                      </span>
+                    )}
+                    <div className="flex gap-1">
+                      {Array.from({ length: Math.min(adaptiveCards.length, 5) }).map((_, i) => (
+                        <div key={i} className={`w-1 h-1 rounded-full ${i === (current % 5) ? "bg-primary" : ""}`}
+                          style={i !== (current % 5) ? { background: "var(--border-strong)" } : {}} />
+                      ))}
+                    </div>
                   </div>
                 </div>
+
                 <div className="flex-1 overflow-y-auto flex flex-col">
                   <div className="flex-1 flex flex-col">{renderCardContent(adaptiveCards[current])}</div>
                 </div>
+
                 <div className="shrink-0 flex items-center justify-between px-4 py-3" style={{ borderTop: "1px solid var(--border)" }}>
                   <button onClick={goPrev} disabled={current === 0}
                     className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 disabled:opacity-0"
@@ -1292,6 +1621,7 @@ const LearnerView = () => {
             </motion.div>
           )}
 
+          {/* LEARNING CARDS — horizontal */}
           {phase === "learning" && viewMode === "horizontal" && (
             <motion.div key={`h-${current}`}
               initial={{ opacity: 0, scale: 0.9, x: 200 }} animate={{ opacity: 1, scale: 1, x: 0 }} exit={{ opacity: 0, scale: 0.9, x: -200 }}
@@ -1300,22 +1630,40 @@ const LearnerView = () => {
             >
               <div className="glass-card relative w-full flex flex-col shadow-2xl rounded-[32px]"
                 style={{ maxWidth: "420px", height: "calc(100vh - 120px)", maxHeight: "780px", boxShadow: "0 25px 50px -12px rgba(0,0,0,0.5)" }}>
+
+                {/* Top bar — module-aware */}
                 <div className="absolute top-5 inset-x-5 z-20 flex justify-between items-center backdrop-blur-md rounded-2xl p-2 pl-3"
                   style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
                   <div className="flex items-center gap-2">
                     <Star onClick={(e) => toggleStar(e, adaptiveCards[current].id)}
                       className={`w-4 h-4 cursor-pointer transition-all ${starred.has(adaptiveCards[current].id) ? "fill-yellow-400 text-yellow-400 scale-110" : "text-muted-foreground hover:text-foreground"}`} />
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Slide {current + 1}</span>
+                    {hasModules && currentCardModule ? (
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-secondary truncate max-w-[120px]">
+                        {currentCardModule.title}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Slide {current + 1}</span>
+                    )}
                   </div>
-                  <div className="flex gap-1">
-                    {Array.from({ length: Math.min(adaptiveCards.length, 5) }).map((_, i) => (
-                      <div key={i} className={`w-1 h-1 rounded-full ${i === (current % 5) ? "bg-primary" : ""}`} style={i !== (current % 5) ? { background: "var(--border-strong)" } : {}} />
-                    ))}
+                  <div className="flex items-center gap-2">
+                    {hasModules && currentCardModule && (
+                      <span className="text-[9px] font-mono text-muted-foreground">
+                        {cardPositionInModule}/{cardsInCurrentModule.length}
+                      </span>
+                    )}
+                    <div className="flex gap-1">
+                      {Array.from({ length: Math.min(adaptiveCards.length, 5) }).map((_, i) => (
+                        <div key={i} className={`w-1 h-1 rounded-full ${i === (current % 5) ? "bg-primary" : ""}`}
+                          style={i !== (current % 5) ? { background: "var(--border-strong)" } : {}} />
+                      ))}
+                    </div>
                   </div>
                 </div>
+
                 <div className="flex-1 overflow-y-auto flex flex-col">
                   <div className="flex-1 flex flex-col">{renderCardContent(adaptiveCards[current])}</div>
                 </div>
+
                 <div className="shrink-0 flex items-center justify-between px-4 py-3" style={{ borderTop: "1px solid var(--border)" }}>
                   <button onClick={goPrev} disabled={current === 0}
                     className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 disabled:opacity-0"

@@ -403,3 +403,37 @@ export const loadAdaptiveCards = async (
     return null;
   }
 };
+
+export const createModule = async (
+  courseId: string,
+  title: string,
+  order: number
+): Promise<import("@/types").CourseModule> => {
+  const doc = await db.createDocument(DB_ID, "modules", ID.unique(), {
+    courseId,
+    title,
+    objective: "",
+    order,
+  });
+  return { id: doc.$id, title: doc.title, objective: doc.objective ?? "", order: doc.order };
+};
+
+export const updateModule = async (moduleId: string, title: string): Promise<void> => {
+  await db.updateDocument(DB_ID, "modules", moduleId, { title });
+};
+
+export const unassignCardsFromModule = async (courseId: string, moduleId: string): Promise<void> => {
+  const res = await db.listDocuments(DB_ID, CARDS_COL, [
+    Query.equal("courseId", courseId),
+    Query.equal("moduleId", moduleId),
+    Query.limit(500),
+  ]);
+  await Promise.all(
+    res.documents.map((doc) => db.updateDocument(DB_ID, CARDS_COL, doc.$id, { moduleId: null }))
+  );
+};
+
+export const deleteModule = async (courseId: string, moduleId: string): Promise<void> => {
+  await unassignCardsFromModule(courseId, moduleId);
+  await db.deleteDocument(DB_ID, "modules", moduleId);
+};

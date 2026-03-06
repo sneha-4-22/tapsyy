@@ -609,7 +609,12 @@ const LearnerView = () => {
     const nextCard = cards[cardIdx + 1];
     if (!nextCard) return false; // last card overall — handled separately
     const nextModuleId = (nextCard as any).moduleId;
-    return moduleId !== nextModuleId;
+    if (moduleId === nextModuleId) return false;
+    // Only trigger if this is truly the LAST card of its module
+    const isActuallyLast = !cards.slice(cardIdx + 1).some(
+      (c) => (c as any).moduleId === moduleId
+    );
+    return isActuallyLast;
   };
 
   useEffect(() => {

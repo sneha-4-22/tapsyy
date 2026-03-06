@@ -12,122 +12,118 @@ export const rewriteCardsForLearner = async (
   preAnswers: number[]
 ): Promise<CourseCard[]> => {
 
-  // ── Build Q&A breakdown ──
+  // ── Step 1: Learner profile banao ─────────────────────────────────────────
   const correctConcepts: string[] = [];
   const wrongConcepts: string[] = [];
 
-  const qaBreakdown = preQuestions
+  const assessmentBreakdown = preQuestions
     .map((q, i) => {
       const isCorrect = preAnswers[i] === q.correctIndex;
       const learnerAnswer = q.options[preAnswers[i]] ?? "No answer";
       const correctAnswer = q.options[q.correctIndex];
 
-      if (isCorrect) {
-        correctConcepts.push(q.conceptTag);
-      } else {
-        wrongConcepts.push(q.conceptTag);
-      }
+      if (isCorrect) correctConcepts.push(q.conceptTag);
+      else wrongConcepts.push(q.conceptTag);
 
-      return `- "${q.question}"
-  Learner said: "${learnerAnswer}" — ${isCorrect ? "CORRECT ✓" : "WRONG ✗"}${!isCorrect ? `\n  Correct was: "${correctAnswer}"` : ""}
-  Concept: ${q.conceptTag}`;
+      return `Q${i + 1}: "${q.question}"
+  Learner chose: "${learnerAnswer}" → ${isCorrect ? "CORRECT ✓" : `WRONG ✗ (correct: "${correctAnswer}")`}
+  Concept tag: ${q.conceptTag}`;
     })
     .join("\n\n");
-
-  // ── Original course summary for context ──
-  const originalCourseSummary = originalCards
-    .map((c) => {
-      if (c.type === "info") return `[INFO] "${c.title}": ${c.body}`;
-      if (c.type === "quiz") return `[QUIZ] "${c.question}" → Correct: "${c.options.find(o => o.isCorrect)?.text}"`;
-      if (c.type === "poll") return `[POLL] "${c.question}"`;
-      if (c.type === "podcast") return `[PODCAST] "${(c as any).title}"`;
-      if (c.type === "video") return `[VIDEO] "${(c as any).title}"`;
-      return "";
-    })
-    .filter(Boolean)
-    .join("\n");
-
-  // ── Non-rewritable cards (poll, podcast, video) — keep as-is ──
-  const fixedCards = originalCards.filter(
-    (c) => c.type === "poll" || c.type === "podcast" || c.type === "video"
-  );
-
-  const originalInfoAndQuizCount = originalCards.filter(
-    (c) => c.type === "info" || c.type === "quiz"
-  ).length;
 
   const levelLabel =
     preScore >= 70 ? "ADVANCED" : preScore >= 40 ? "INTERMEDIATE" : "BEGINNER";
 
-  const cardCountInstruction =
-    preScore >= 40
-      ? `Generate exactly ${originalInfoAndQuizCount} info and quiz cards total (same as original).`
-      : `Generate between ${originalInfoAndQuizCount} and ${originalInfoAndQuizCount + 3} info and quiz cards total. Add extra cards only where the learner clearly needs more explanation on weak concepts.`;
+  // ── Step 2: Full course string banao (with cardId so AI can reference) ────
+  const courseString = originalCards
+    .map((c, idx) => {
+      const moduleId = (c as any).moduleId ?? "no-module";
+      if (c.type === "info")
+        return `[${idx}] cardId="${c.id}" moduleId="${moduleId}" type=INFO\n  title: "${c.title}"\n  body: "${c.body}"`;
+      if (c.type === "quiz")
+        return `[${idx}] cardId="${c.id}" moduleId="${moduleId}" type=QUIZ\n  question: "${c.question}"\n  options: ${c.options.map((o, oi) => `${String.fromCharCode(65 + oi)}) "${o.text}"${o.isCorrect ? " ✓" : ""}`).join(", ")}\n  explanation: "${c.explanation}"`;
+      if (c.type === "poll")
+        return `[${idx}] cardId="${c.id}" moduleId="${moduleId}" type=POLL → SKIP (return as-is)`;
+      if (c.type === "podcast")
+        return `[${idx}] cardId="${c.id}" moduleId="${moduleId}" type=PODCAST → SKIP (return as-is)`;
+      if (c.type === "video")
+        return `[${idx}] cardId="${c.id}" moduleId="${moduleId}" type=VIDEO → SKIP (return as-is)`;
+      return "";
+    })
+    .filter(Boolean)
+    .join("\n\n");
 
-  const levelInstruction =
-    preScore >= 70
-      ? `This learner is ADVANCED. They have solid foundational knowledge.
-- For concepts they got RIGHT: Do NOT repeat what they already know. Take it further. Write about the next level — advanced applications, nuances, expert insights, real-world complexity around that concept.
-- For concepts they got WRONG: These are their blind spots. Explain deeply but at an expert level — not basics, more like "here is what you are missing".
-- Quizzes should challenge them — situational, analytical, not factual recall.`
-      : preScore >= 40
-      ? `This learner is INTERMEDIATE. They have some knowledge but clear gaps.
-- For concepts they got RIGHT: Reinforce with a practical angle. Show how it connects to other concepts. Give a real-world application they might not have considered.
-- For concepts they got WRONG: Slow down. Use clear examples and analogies. Make it click.
-- Quizzes should mix application and understanding — not too easy, not too hard.`
-      : `This learner is a BEGINNER. Assume minimal prior knowledge.
-- For concepts they got RIGHT: Good start — now add a little more depth, one extra layer. Keep it encouraging.
-- For concepts they got WRONG: Start from scratch on these. Use the simplest possible language, relatable everyday analogies, very concrete examples. Be warm and encouraging.
-- Add extra info cards for weak concepts where needed to build understanding step by step.
-- Quizzes should be straightforward and confidence-building.`;
-
-  const prompt = `You are a world-class personalised microlearning designer.
+  // ── Step 3: Prompt ────────────────────────────────────────────────────────
+  const prompt = `You are a world-class personalised microlearning editor.
 
 COURSE TOPIC: "${courseTopic}"
 
-ORIGINAL COURSE CONTENT (for context only — do NOT copy this):
-${originalCourseSummary}
+━━━ LEARNER PROFILE ━━━
+Overall score: ${preScore}% — ${levelLabel}
+Concepts they KNOW: ${correctConcepts.length > 0 ? correctConcepts.join(", ") : "none"}
+Concepts they DON'T KNOW: ${wrongConcepts.length > 0 ? wrongConcepts.join(", ") : "none"}
 
-LEARNER PERFORMANCE:
-- Score: ${preScore}% — ${levelLabel}
-- Concepts they got RIGHT: ${correctConcepts.length > 0 ? correctConcepts.join(", ") : "none"}
-- Concepts they got WRONG: ${wrongConcepts.length > 0 ? wrongConcepts.join(", ") : "none"}
+━━━ DETAILED ASSESSMENT BREAKDOWN ━━━
+${assessmentBreakdown}
 
-DETAILED Q&A BREAKDOWN:
-${qaBreakdown}
+━━━ FULL COURSE CARDS ━━━
+${courseString}
 
-YOUR MISSION:
-Create a brand new personalised course for this specific learner. 
-The original course is just your reference — do NOT copy it.
-Write completely fresh content based on what this learner knows and does not know.
+━━━ YOUR MISSION ━━━
+You have been given a copy of this course. Edit it for THIS specific learner.
 
-${levelInstruction}
+RULES:
+1. POLL, PODCAST, VIDEO cards → always return as-is with skip=true
+2. For each INFO and QUIZ card — decide:
+   - Does this card cover a concept the learner ALREADY KNOWS?
+     → Rewrite it with DEEPER / ADVANCED content on that concept
+     → Go beyond what they know — next level insights, real-world complexity, expert nuance
+   - Does this card cover a concept the learner DOES NOT KNOW?
+     → Return as-is with skip=true (original card is already the best explanation)
+   - Card covers a concept NOT directly tested?
+     → Use learner's overall level (${levelLabel}) to decide tone and depth
 
-CARD COUNT:
-${cardCountInstruction}
+3. ADVANCED learner (score 70%+):
+   - Known concepts: push further — nuances, edge cases, advanced applications
+   - Quiz: situational and analytical, not factual recall
+
+4. INTERMEDIATE learner (score 40-69%):
+   - Known concepts: practical angle, real-world connection
+   - Quiz: mix of application and understanding
+
+5. BEGINNER learner (score <40%):
+   - Known concepts: add one more layer, keep encouraging
+   - Quiz: straightforward, confidence-building
 
 CONTENT STYLE:
-- Info card body: MAX 50 words. Punchy, direct, one clear idea per card.
-- No fluff, no "In this card you will learn..." intros
-- Quiz: exactly 4 options, only 1 correct, explanation max 25 words
+- Info body: MAX 50 words. One punchy idea. No fluff.
+- Quiz: exactly 4 options, 1 correct, explanation max 25 words
 - Write like a brilliant tutor who knows exactly what this person needs
 
-OUTPUT FORMAT — return ONLY a valid JSON array, zero markdown:
-[
-  {"type":"info","title":"...","body":"..."},
-  {"type":"quiz","question":"...","options":[{"text":"...","isCorrect":false},{"text":"...","isCorrect":true},{"text":"...","isCorrect":false},{"text":"...","isCorrect":false}],"explanation":"..."}
-]
+━━━ OUTPUT FORMAT ━━━
+Return ONLY a valid JSON array, zero markdown, same length as input (${originalCards.length} items):
 
-Return the JSON array now:`;
+For cards to REWRITE (info/quiz where learner knows the concept):
+{"cardId":"...","skip":false,"type":"info","title":"NEW title","body":"NEW body"}
+{"cardId":"...","skip":false,"type":"quiz","question":"NEW question","options":[{"text":"...","isCorrect":false},{"text":"...","isCorrect":true},{"text":"...","isCorrect":false},{"text":"...","isCorrect":false}],"explanation":"NEW explanation"}
 
+For cards to SKIP (learner doesn't know concept, or poll/podcast/video):
+{"cardId":"...","skip":true}
+
+Return exactly ${originalCards.length} items in the same order. Start with [`;
+
+  // ── Step 4: Gemini call ───────────────────────────────────────────────────
   const res = await fetch(
-    `${BASE}/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
+    `${BASE}/models/gemini-3-flash-preview:generateContent?key=${API_KEY}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.8, maxOutputTokens: 8192 },
+        generationConfig: {
+          temperature: 0.75,
+          maxOutputTokens: 32000,
+        },
       }),
     }
   );
@@ -139,88 +135,94 @@ Return the JSON array now:`;
 
   const data = await res.json();
   const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "[]";
-  const cleaned = raw.replace(/```json\n?|```\n?/g, "").trim();
-  const generated: any[] = JSON.parse(cleaned);
+  const cleaned = raw
+    .replace(/```json\n?|```\n?/g, "")
+    .trim()
+    // prompt ends with "Start with [" so raw might not have opening bracket
+    .replace(/^\[?/, "[")
+    .replace(/\]?$/, "]");
 
-  // ── Attach proper id, courseId, order to generated cards ──
-  const firstCard = originalCards[0];
-  const courseId = firstCard?.courseId ?? "";
-
-  const newInfoAndQuizCards: CourseCard[] = generated.map((c, i) => {
-    const base = {
-      id: `adaptive_${Date.now()}_${i}`,
-      courseId,
-      order: i + 1,
-    };
-
-    if (c.type === "info") {
-      return {
-        ...base,
-        type: "info" as const,
-        title: c.title ?? "",
-        body: c.body ?? "",
-        emoji: "",
-      };
-    }
-
-    if (c.type === "quiz") {
-      return {
-        ...base,
-        type: "quiz" as const,
-        question: c.question ?? "",
-        options: c.options ?? [],
-        explanation: c.explanation ?? "",
-      };
-    }
-
-    // fallback
-    return {
-      ...base,
-      type: "info" as const,
-      title: c.title ?? "",
-      body: c.body ?? "",
-      emoji: "",
-    };
-  });
-
-  // ── Weave fixed cards (poll, podcast, video) back in at their original positions ──
-  const totalNew = newInfoAndQuizCards.length + fixedCards.length;
-  const result: CourseCard[] = [];
-  let infoQuizIdx = 0;
-
-  // Place fixed cards at roughly the same proportional position as original
-  const fixedPositions = fixedCards.map((fc) => {
-    const originalIdx = originalCards.findIndex((oc) => oc.id === fc.id);
-    return Math.round((originalIdx / originalCards.length) * totalNew);
-  });
-
-  for (let i = 0; i < totalNew; i++) {
-    const fixedHere = fixedCards.find((_, fi) => fixedPositions[fi] === i);
-    if (fixedHere) {
-      result.push({ ...fixedHere, order: i + 1 });
-    } else if (infoQuizIdx < newInfoAndQuizCards.length) {
-      result.push({ ...newInfoAndQuizCards[infoQuizIdx], order: i + 1 });
-      infoQuizIdx++;
-    }
+  let aiOutput: any[] = [];
+  try {
+    aiOutput = JSON.parse(cleaned);
+  } catch {
+    // If parse fails, fall back to original cards entirely
+    console.warn("Adaptive rewrite JSON parse failed — returning original cards");
+    return originalCards;
   }
 
-  // push any remaining info/quiz cards
-  while (infoQuizIdx < newInfoAndQuizCards.length) {
-    result.push({ ...newInfoAndQuizCards[infoQuizIdx], order: result.length + 1 });
-    infoQuizIdx++;
+  // ── Step 5: Merge AI output with original cards ───────────────────────────
+  // Build a map from cardId → ai result for fast lookup
+  const aiMap = new Map<string, any>();
+  for (const item of aiOutput) {
+    if (item?.cardId) aiMap.set(item.cardId, item);
   }
 
+  const mergedCards: CourseCard[] = originalCards.map((original) => {
+    const ai = aiMap.get(original.id);
+
+    // No AI output for this card, or AI said skip → return original as-is
+    if (!ai || ai.skip === true) {
+      return { ...original };
+    }
+
+    // INFO card rewrite
+    if (original.type === "info" && ai.type === "info") {
+      return {
+        ...original,               // preserves: id, courseId, order, moduleId, imageUrl, emoji
+        title: ai.title ?? original.title,
+        body: ai.body ?? original.body,
+        imageUrl: undefined,       // will be regenerated below
+      } as CourseCard;
+    }
+
+    // QUIZ card rewrite
+    if (original.type === "quiz" && ai.type === "quiz") {
+      return {
+        ...original,               // preserves: id, courseId, order, moduleId
+        question: ai.question ?? original.question,
+        options: ai.options ?? original.options,
+        explanation: ai.explanation ?? original.explanation,
+      } as CourseCard;
+    }
+
+    // Type mismatch or anything else → return original
+    return { ...original };
+  });
+
+  // ── Step 6: Regenerate images for rewritten INFO cards ────────────────────
   const { generateAIImage } = await import("@/services/aiService");
-  for (const card of result) {
-    if (card.type === "info") {
-      try {
-        const imageData = await generateAIImage(card.title, courseTopic, () => {});
-        if (imageData) (card as any).imageUrl = imageData.url;
-      } catch {
-        // non-fatal, card still shows without image
+
+  for (let i = 0; i < mergedCards.length; i++) {
+    const merged = mergedCards[i];
+    const original = originalCards[i];
+
+    // Only regenerate if it's an info card that was actually rewritten
+    if (merged.type === "info" && original.type === "info") {
+      const wasRewritten =
+        merged.title !== original.title || merged.body !== original.body;
+
+      if (wasRewritten) {
+        try {
+          const imageData = await generateAIImage(
+            merged.title,
+            courseTopic,
+            () => {}
+          );
+          if (imageData) {
+            (mergedCards[i] as any).imageUrl = imageData.url;
+            (mergedCards[i] as any).imageFileId = imageData.fileId;
+          }
+        } catch {
+          // non-fatal — card shows without image
+        }
+      } else {
+        // Card was NOT rewritten — restore original imageUrl
+        (mergedCards[i] as any).imageUrl = (original as any).imageUrl ?? undefined;
+        (mergedCards[i] as any).imageFileId = (original as any).imageFileId ?? undefined;
       }
     }
   }
 
-  return result;
+  return mergedCards;
 };

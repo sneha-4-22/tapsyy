@@ -1,4 +1,4 @@
-// Core types for Tapsy microlearning platform
+
 import type { SimulationResponse } from "@/services/simulationService";
 
 export interface Course {

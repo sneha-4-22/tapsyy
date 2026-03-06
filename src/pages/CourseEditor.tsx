@@ -1054,17 +1054,18 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
                   return (
                     <div key={m.id} className="relative group/mod shrink-0">
                       {isEditing ? (
-                        <input
-                          autoFocus
-                          value={editingModuleTitle}
-                          onChange={e => setEditingModuleTitle(e.target.value)}
-                          onBlur={() => handleModuleRename(m.id, editingModuleTitle)}
-                          onKeyDown={e => {
-                            if (e.key === "Enter") handleModuleRename(m.id, editingModuleTitle);
-                            if (e.key === "Escape") setEditingModuleId(null);
-                          }}
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/20 text-primary border border-primary/40 outline-none w-28"
-                        />
+  <input
+    autoFocus
+    value={editingModuleTitle}
+    onChange={e => setEditingModuleTitle(e.target.value)}
+    onBlur={() => setEditingModuleId(null)}   // ← just cancel on blur, don't save
+    onKeyDown={e => {
+      if (e.key === "Enter") handleModuleRename(m.id, editingModuleTitle);
+      if (e.key === "Escape") setEditingModuleId(null);
+    }}
+    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-primary/20 text-primary border border-primary/40 outline-none"
+    style={{ width: `${Math.max(editingModuleTitle.length * 8, 120)}px` }}
+  />
                       ) : (
                         <button
                           onClick={() => setSelectedModule(m.id)}

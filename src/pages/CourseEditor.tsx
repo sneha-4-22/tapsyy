@@ -1221,20 +1221,26 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
                     <p className="text-sm text-muted-foreground text-center">No assessment questions yet.<br/>Click Regenerate to create them from your course content.</p>
                   </div>
                 ) : (
-                  <div className="flex items-start gap-8 w-max pb-10" style={{ paddingLeft: "5rem", paddingRight: "5rem" }}>
+                  <div className="flex items-center gap-0 w-max pb-10" style={{ paddingLeft: "5rem", paddingRight: "5rem" }}>
                     {assessmentQuestions.map((q, idx) => (
+                      <div key={idx} className="flex items-center group/item shrink-0">
                       <motion.div
-                        key={idx}
                         initial={{ opacity: 0, x: 40 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: idx * 0.04 }}
                         className={`glass-card relative group/q shrink-0 flex flex-col transition-all duration-500 ease-out cursor-pointer ${editingQuestionIdx === idx ? "scale-[1.08] opacity-100 z-20 ring-4 ring-primary ring-offset-4 border-primary/50 shadow-[0_0_50px_-12px_rgba(var(--primary-glow),1)]" : "scale-[0.9] opacity-40 hover:opacity-60 z-10"}`}
-                        style={{ width: "380px", minHeight: "460px" }}
-                        onClick={() => { if (editingQuestionIdx !== idx) { setEditingQuestionIdx(idx); setEditingQuestion({ ...q }); } }}
+                        style={{ width: "420px", height: "560px" }}
+                        onClick={() => setEditingQuestionIdx(editingQuestionIdx === idx ? null : idx)}
                       >
                         {editingQuestionIdx === idx && (
                           <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-primary to-transparent animate-pulse z-30" />
                         )}
+                        {/* Grip handle */}
+                        <div className="absolute top-4 left-4 opacity-0 group-hover/q:opacity-100 transition-all z-20 cursor-grab translate-y-[-4px] group-hover/q:translate-y-0" onClick={e => e.stopPropagation()}>
+                          <div className="w-10 h-10 rounded-xl glass-card flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors">
+                            <GripVertical className="w-5 h-5" />
+                          </div>
+                        </div>
                         {/* Top bar */}
                         <div className="px-5 pt-5 pb-2 shrink-0 flex items-center justify-between">
                           <span className="text-[10px] uppercase tracking-widest text-primary font-bold bg-primary/10 px-2 py-0.5 rounded-md border border-primary/10">MCQ</span>
@@ -1267,7 +1273,14 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
                               </button>
                             </>
                           ) : (
-                            <button
+                            <>
+                              <button
+                                onClick={e => { e.stopPropagation(); setEditingQuestionIdx(idx); setEditingQuestion({ ...q }); }}
+                                className="p-2 rounded-xl glass-card hover:bg-primary/20 hover:text-primary transition-all"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
                               onClick={async (e) => {
                                 e.stopPropagation();
                                 if (!id) return;
@@ -1280,11 +1293,12 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
+                            </>
                           )}
                         </div>
 
                         {/* Card content */}
-                        <div className="flex-1 flex flex-col px-6 pb-6 pt-2 overflow-hidden">
+                        <div className="flex-1 flex flex-col px-6 pb-6 pt-2 overflow-y-auto [&::-webkit-scrollbar]:hidden">
                           <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-5 mt-2">
                             <Brain className="w-6 h-6 text-primary" />
                           </div>
@@ -1356,6 +1370,29 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
                           </div>
                         </div>
                       </motion.div>
+                      <div className="mx-8 opacity-0 group-hover/item:opacity-100 transition-opacity shrink-0">
+                        <button
+                          onClick={async () => {
+                            const newQ: AssessmentQuestion = {
+                              question: "New question — click to edit",
+                              options: ["Option A", "Option B", "Option C", "Option D"],
+                              correctIndex: 0,
+                              sourceCardIndex: 0,
+                              sourceCardType: "info",
+                              conceptTag: course?.topic || "General",
+                            };
+                            const updated = [...assessmentQuestions];
+                            updated.splice(idx + 1, 0, newQ);
+                            setAssessmentQuestions(updated);
+                            if (id) await saveAssessmentCache(id, updated, cards.length);
+                            setTimeout(() => { setEditingQuestionIdx(idx + 1); setEditingQuestion({ ...newQ }); }, 100);
+                            toast({ title: "Question added! ✅" });
+                          }}
+                          className="w-10 h-10 rounded-full border border-dashed border-white/20 flex items-center justify-center text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/10 transition-all hover:scale-110 shadow-xl">
+                          <Plus className="w-5 h-5" />
+                        </button>
+                      </div>
+                    </div>
                     ))}
 
                     {/* Plus — Add new question */}
@@ -1379,7 +1416,7 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
                           }, 100);
                           toast({ title: "Question added! ✅" });
                         }}
-                        className="glass-card w-[380px] min-h-[460px] flex flex-col items-center justify-center border-dashed border-white/[0.1] text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-all group scale-[0.9] opacity-40 hover:opacity-100 hover:scale-100 shrink-0"
+                        className="glass-card w-[420px] h-[560px] flex flex-col items-center justify-center border-dashed border-white/[0.1] text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-all group scale-[0.9] opacity-40 hover:opacity-100 hover:scale-100 shrink-0"
                       >
                         <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
                           <Plus className="w-8 h-8" />
@@ -1452,7 +1489,7 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
           )}
 
           {/* Quick Tools Sidebar */}
-          <aside className="fixed right-6 top-1/2 -translate-y-1/2 z-40 flex flex-col gap-2 p-2 rounded-2xl backdrop-blur-xl border border-white/10 shadow-2xl" style={{ background: "var(--header-bg)" }}>
+          {editorTab === "cards" && <aside className="fixed right-6 top-1/2 -translate-y-1/2 z-40 flex flex-col gap-2 p-2 rounded-2xl backdrop-blur-xl border border-white/10 shadow-2xl" style={{ background: "var(--header-bg)" }}>
             <div className="p-2 mb-1 border-b border-white/5">
               <Plus className="w-4 h-4 text-white/30" />
             </div>
@@ -1471,7 +1508,7 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
                 </span>
               </button>
             ))}
-          </aside>
+          </aside>}
         </div>
       </div>
 

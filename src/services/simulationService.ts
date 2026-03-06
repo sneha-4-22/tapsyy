@@ -166,13 +166,14 @@ ${historyText}
 The learner just said: "${lastResponse}"
 
 Your role (angle: ${angle}):
-Write ONE sharp follow-up question (1–2 sentences) that:
+- Is MAX 20 words — short, punchy, complete
+Write ONE sharp follow-up question that:
 - Responds directly to what the learner just wrote — reference their specific words
 - Probes deeper without judging right or wrong
 - Feels like a thoughtful interviewer, not a quiz master
 - Has no correct answer
-
-Return ONLY the question text. Nothing else.`;
+- MUST be a complete sentence ending with a question mark
+Return ONLY the question text. Nothing else. No ellipsis. No trailing words.`;
 
   try {
     return await callGemini(prompt, 1000);

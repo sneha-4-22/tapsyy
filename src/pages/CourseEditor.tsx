@@ -707,21 +707,17 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
 
   useEffect(() => {
     if (id) {
-      getCourse(id).then(c => {
+      Promise.all([getCourse(id), getModules(id)]).then(([c, mods]) => {
         if (c) {
-          setCourse(c);
+          setCourse({ ...c, modules: mods });
           setAdaptiveMode(c.adaptiveMode !== undefined ? c.adaptiveMode : true);
         }
       });
-          getCourseCards(id).then(async (loadedCards) => {
-      setCards(loadedCards);
-      // load cached assessment
-      const cached = await getAssessmentCache(id, loadedCards.length);
-      if (cached) setAssessmentQuestions(cached);
-    });
-    getModules(id).then((mods) => {
-      setCourse(prev => prev ? { ...prev, modules: mods } : prev);
-    });
+      getCourseCards(id).then(async (loadedCards) => {
+        setCards(loadedCards);
+        const cached = await getAssessmentCache(id, loadedCards.length);
+        if (cached) setAssessmentQuestions(cached);
+      });
     }
   }, [id]);
 

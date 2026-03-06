@@ -272,7 +272,7 @@ const Simulation = ({ courseTitle, courseTopic, courseCards, courseId, onComplet
                 className="font-heading font-bold leading-snug tracking-tight"
                 style={{ fontSize: "19px", color: "var(--fg)" }}
               >
-                {currentQ.text}
+                {currentQ.text.replace(/\*+([^*]+)\*+/g, "$1")}
               </motion.h2>
             </motion.div>
           </AnimatePresence>

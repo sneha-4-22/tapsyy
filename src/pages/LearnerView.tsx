@@ -313,7 +313,7 @@ const ModuleTransitionScreen = ({
           whileTap={{ scale: 0.97 }}
           onClick={onContinue}
           className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-heading font-bold text-base shadow-xl"
-          style={{ background: "var(--primary)", color: "var(--primary-foreground)" }}
+          style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
         >
           {nextModule ? "Start Next Module" : "Finish Course"}
           <ChevronRight className="w-5 h-5" />
@@ -1185,7 +1185,7 @@ const LearnerView = () => {
           style={{
             width: i === cur ? "18px" : "5px",
             height: "5px",
-            background: i === cur ? "var(--primary)" : i < cur ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.12)",
+            background: i === cur ? "var(--primary)" : i < cur ? "var(--fg-muted)" : "var(--border-strong)",
           }} />
       ))}
     </div>
@@ -1262,8 +1262,8 @@ const LearnerView = () => {
             <div className="flex items-center gap-2 text-xs px-3 py-1 rounded-full border"
               style={
                 phase === "pre-assessment"
-                  ? { background: "rgba(var(--primary-rgb,255,165,0),0.1)", borderColor: "rgba(var(--primary-rgb,255,165,0),0.2)", color: "var(--primary)" }
-                  : { background: "rgba(var(--secondary-rgb,167,139,250),0.1)", borderColor: "rgba(var(--secondary-rgb,167,139,250),0.2)", color: "var(--secondary)" }
+                  ? { background: "color-mix(in srgb, var(--primary) 10%, transparent)", borderColor: "color-mix(in srgb, var(--primary) 20%, transparent)", color: "var(--primary)" }
+                  : { background: "color-mix(in srgb, var(--secondary) 10%, transparent)", borderColor: "color-mix(in srgb, var(--secondary) 20%, transparent)", color: "var(--secondary)" }
               }>
               <div className="w-1.5 h-1.5 rounded-full animate-pulse"
                 style={{ background: phase === "pre-assessment" ? "var(--primary)" : "var(--secondary)" }} />
@@ -1618,7 +1618,7 @@ const LearnerView = () => {
                   <LearningProgressDots total={adaptiveCards.length} current={current} />
                   <button onClick={goNext}
                     className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 shadow-lg"
-                    style={{ background: isLast ? "var(--secondary)" : "var(--primary)", color: "var(--primary-foreground)" }}>
+                    style={{ background: isLast ? "var(--secondary)" : "var(--primary)", color: "var(--primary-fg)" }}>
                     {isLast ? "Finish" : "Next"} <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -1678,7 +1678,7 @@ const LearnerView = () => {
                   <LearningProgressDots total={adaptiveCards.length} current={current} />
                   <button onClick={goNext}
                     className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl font-heading font-bold text-sm transition-all active:scale-95 shadow-lg"
-                    style={{ background: isLast ? "var(--secondary)" : "var(--primary)", color: "var(--primary-foreground)" }}>
+                    style={{ background: isLast ? "var(--secondary)" : "var(--primary)", color: "var(--primary-fg)" }}>
                     {isLast ? "Finish" : "Next"} <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>

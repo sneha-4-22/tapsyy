@@ -1,13 +1,13 @@
 /* ================================================================
-   TAPSY — 3 THEME FAMILIES  (v2 — full Tailwind override)
+   TAPSY — 4 THEME FAMILIES  (v3 — Academy Gold added)
    Sets data-theme on <html>. Overrides all hardcoded Tailwind
    color utilities so components don't need touching.
    ================================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap');
 
 /* ================================================================
-   FAMILY C — "ELECTRIC GLASS"  (default — your current neon vibe)
+   FAMILY C — "ELECTRIC GLASS"  (default — neon vibe)
    ================================================================ */
 :root,
 [data-theme="electric"] {
@@ -153,6 +153,65 @@
   --muted:           rgba(26,16,8,0.06);
 }
 
+/* ================================================================
+   FAMILY D — "CRISIL ACADEMY"
+   Exact match to CRISIL 1Academy × SKILLDOM screenshot:
+   Light blue-gray page · White cards · Dark navy primary · Red callouts
+   ================================================================ */
+[data-theme="academy"] {
+  --bg:              #dde4ec;
+  --bg-card:         #ffffff;
+  --bg-card-hover:   #f7f9fc;
+  --border:          rgba(30,61,110,0.10);
+  --border-strong:   rgba(30,61,110,0.20);
+  --fg:              #1a2840;
+  --fg-muted:        #5a6a82;
+  --fg-subtle:       #8a9ab2;
+  --primary:         #1e3d6e;
+  --primary-fg:      #ffffff;
+  --primary-glow:    rgba(30,61,110,0.18);
+  --secondary:       #c0392b;
+  --destructive:     #c0392b;
+  --destructive-bg:  rgba(192,57,43,0.08);
+  --glass-bg:        #ffffff;
+  --glass-border:    rgba(30,61,110,0.10);
+  --badge-color:     #c0392b;
+  --badge-bg:        rgba(192,57,43,0.08);
+  --badge-border:    rgba(192,57,43,0.22);
+  --progress-fill:   #1e3d6e;
+  --progress-track:  rgba(30,61,110,0.15);
+  --font-heading:    'IBM Plex Sans', sans-serif;
+  --font-body:       'IBM Plex Sans', sans-serif;
+  --font-mono:       'JetBrains Mono', monospace;
+  --radius-sm:       4px;
+  --radius-md:       8px;
+  --radius-lg:       12px;
+  --radius-xl:       16px;
+  --shadow-card:     0 4px 24px rgba(30,61,110,0.10), 0 1px 4px rgba(30,61,110,0.06);
+  --shadow-glow:     0 4px 20px rgba(30,61,110,0.12);
+  --input-bg:        #ffffff;
+  --input-border:    rgba(30,61,110,0.18);
+  --input-focus:     rgba(30,61,110,0.25);
+  --correct:         #1a7a4a;
+  --correct-bg:      rgba(26,122,74,0.08);
+  --wrong:           #c0392b;
+  --wrong-bg:        rgba(192,57,43,0.08);
+  --scrollbar-thumb: rgba(30,61,110,0.15);
+  --sidebar-bg:      #f0f4f8;
+  --header-bg:       rgba(255,255,255,0.96);
+  --nav-hover:       rgba(30,61,110,0.05);
+  --muted:           rgba(30,61,110,0.05);
+  
+}
+
+/* ── Academy: force --primary-foreground to a valid CSS color (not HSL numbers)
+   LearnerView uses it inline as color: "var(--primary-foreground)" ── */
+[data-theme="academy"] button,
+[data-theme="academy"] a {
+  --primary-foreground: #ffffff;
+   --secondary-foreground: #ffffff;
+}
+
 
 /* ================================================================
    BASE STYLES — driven entirely by variables
@@ -175,7 +234,7 @@ h1, h2, h3, h4, h5, h6,
 }
 
 /* ================================================================
-   GLASS CARD — replaces all glass-card instances
+   GLASS CARD
    ================================================================ */
 .glass-card {
   background: var(--glass-bg) !important;
@@ -187,6 +246,11 @@ h1, h2, h3, h4, h5, h6,
     background 0.3s ease,
     border-color 0.3s ease,
     box-shadow 0.3s ease;
+}
+
+/* Academy Gold: subtle gold top-border accent on cards */
+[data-theme="academy"] .glass-card {
+  border-top: 1px solid rgba(201,168,76,0.25) !important;
 }
 
 /* ================================================================
@@ -214,8 +278,6 @@ h1, h2, h3, h4, h5, h6,
 
 /* ================================================================
    OVERRIDE TAILWIND HARDCODED COLORS
-   These are the classes you use everywhere — now they read from
-   CSS variables instead of fixed hex values.
    ================================================================ */
 
 /* --- text --- */
@@ -227,8 +289,9 @@ h1, h2, h3, h4, h5, h6,
 
 /* white text → theme foreground */
 [data-theme="paper"]    .text-white,
-[data-theme="midnight"] .text-white { color: var(--fg) !important; }
-[data-theme="electric"] .text-white { color: var(--fg) !important; }
+[data-theme="midnight"] .text-white,
+[data-theme="electric"] .text-white,
+[data-theme="academy"]  .text-white { color: var(--fg) !important; }
 
 /* --- background --- */
 .bg-background         { background-color: var(--bg) !important; }
@@ -292,13 +355,24 @@ header {
   -webkit-backdrop-filter: blur(12px);
 }
 
+/* Academy Gold: gold rule under header */
+[data-theme="academy"] header {
+  border-bottom: 1px solid rgba(201,168,76,0.20) !important;
+}
+
 /* nav items */
 nav a,
 nav button { color: var(--fg-muted) !important; }
 nav a:hover,
 nav button:hover { color: var(--fg) !important; }
 
-/* --- Primary button (bg-primary text-primary-foreground) --- */
+/* Academy Gold: gold hover on nav */
+[data-theme="academy"] nav a:hover,
+[data-theme="academy"] nav button:hover {
+  color: var(--primary) !important;
+}
+
+/* --- Primary button --- */
 .bg-primary {
   background-color: var(--primary) !important;
 }
@@ -321,7 +395,7 @@ nav button:hover { color: var(--fg) !important; }
 .backdrop-blur-sm  { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .backdrop-blur-xl  { backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
 
-/* Paper theme: modal overlays need proper dark background still */
+/* Paper theme: modal overlays need proper dark background */
 [data-theme="paper"] .bg-black\/60,
 [data-theme="paper"] .bg-black\/70 {
   background-color: rgba(26,16,8,0.55) !important;
@@ -330,13 +404,10 @@ nav button:hover { color: var(--fg) !important; }
 /* ================================================================
    PAGE-LEVEL BACKGROUNDS
    ================================================================ */
-
-/* min-h-screen (every page wrapper) */
 .min-h-screen {
   background-color: var(--bg) !important;
 }
 
-/* Main content areas */
 main {
   background-color: transparent !important;
   color: var(--fg) !important;
@@ -353,15 +424,12 @@ main {
 }
 
 /* ================================================================
-   CARDS — card-hover-glow
+   CARDS — hover glow
    ================================================================ */
 .card-hover-glow:hover {
   box-shadow: var(--shadow-glow) !important;
 }
 
-/* ================================================================
-   STAT / KPI CARDS — glass-card p-5 etc.
-   ================================================================ */
 .glass-card p,
 .glass-card span,
 .glass-card div {
@@ -369,7 +437,7 @@ main {
 }
 
 /* ================================================================
-   TABLE ROWS (CourseEditor, Analytics)
+   TABLE ROWS
    ================================================================ */
 tr {
   border-color: var(--border) !important;
@@ -388,7 +456,7 @@ nav.fixed {
 }
 
 /* ================================================================
-   SELECT DROPDOWN (LearnerDropdown)
+   SELECT DROPDOWN
    ================================================================ */
 select {
   background: var(--input-bg) !important;
@@ -403,8 +471,6 @@ select option {
 /* ================================================================
    PAPER THEME — special overrides for light mode legibility
    ================================================================ */
-
-/* Status badges */
 [data-theme="paper"] .bg-primary\/15 {
   background-color: rgba(192,57,43,0.10) !important;
 }
@@ -412,30 +478,121 @@ select option {
   color: #c0392b !important;
 }
 
-/* Card hover in paper needs a shadow, not a glow */
 [data-theme="paper"] .glass-card:hover {
   box-shadow: 0 8px 32px rgba(0,0,0,0.10) !important;
 }
 
-/* Paper sidebar */
 [data-theme="paper"] aside {
   background-color: #e8e4de !important;
   border-color: rgba(26,16,8,0.10) !important;
 }
 
-/* Paper header */
 [data-theme="paper"] header {
   background-color: rgba(240,238,234,0.95) !important;
   border-color: rgba(26,16,8,0.10) !important;
 }
 
-/* Paper mobile nav */
 [data-theme="paper"] nav.fixed {
   background-color: rgba(240,238,234,0.95) !important;
 }
 
 /* ================================================================
-   ANALYTICS CHART COLORS — keep neon/vivid across themes
+   CRISIL ACADEMY THEME — light mode overrides
+   ================================================================ */
+
+/* Page background — light blue-gray */
+[data-theme="academy"] body,
+[data-theme="academy"] .min-h-screen {
+  background-color: #dde4ec !important;
+}
+
+/* White cards with subtle navy shadow */
+[data-theme="academy"] .glass-card {
+  background: #ffffff !important;
+  border: 1px solid rgba(30,61,110,0.10) !important;
+  box-shadow: 0 4px 24px rgba(30,61,110,0.10), 0 1px 4px rgba(30,61,110,0.06) !important;
+  color: #1a2840 !important;
+}
+
+[data-theme="academy"] .glass-card:hover {
+  box-shadow: 0 8px 32px rgba(30,61,110,0.14) !important;
+}
+
+/* White header with bottom border */
+[data-theme="academy"] header {
+  background-color: rgba(255,255,255,0.97) !important;
+  border-bottom: 1px solid rgba(30,61,110,0.12) !important;
+}
+
+/* Light sidebar */
+[data-theme="academy"] aside {
+  background-color: #f0f4f8 !important;
+  border-color: rgba(30,61,110,0.10) !important;
+}
+
+/* Text overrides for light bg */
+[data-theme="academy"] .text-white { color: #1a2840 !important; }
+[data-theme="academy"] .text-muted-foreground { color: #5a6a82 !important; }
+
+/* Nav items dark on light bg */
+[data-theme="academy"] nav a,
+[data-theme="academy"] nav button { color: #5a6a82 !important; }
+[data-theme="academy"] nav a:hover,
+[data-theme="academy"] nav button:hover { color: #1e3d6e !important; }
+
+/* Primary button — solid dark navy, WHITE text always */
+[data-theme="academy"] .bg-primary {
+  background-color: #1e3d6e !important;
+  color: #ffffff !important;
+}
+
+[data-theme="academy"] .bg-primary *,
+[data-theme="academy"] .bg-primary span,
+[data-theme="academy"] .bg-primary svg,
+[data-theme="academy"] button.bg-primary,
+[data-theme="academy"] a.bg-primary {
+  color: #ffffff !important;
+}
+
+/* Callout/alert boxes — red left border style */
+[data-theme="academy"] .bg-destructive\/10,
+[data-theme="academy"] .bg-secondary\/10 {
+  background-color: rgba(192,57,43,0.07) !important;
+  border-left: 3px solid #c0392b !important;
+}
+
+/* Progress dots — navy filled */
+[data-theme="academy"] [role="progressbar"] > div,
+[data-theme="academy"] .progress-bar {
+  background: #1e3d6e !important;
+}
+
+/* Stat boxes — white with navy border */
+[data-theme="academy"] .badge,
+[data-theme="academy"] [class*="badge"] {
+  border-color: rgba(30,61,110,0.20) !important;
+  background-color: rgba(30,61,110,0.05) !important;
+  color: #1e3d6e !important;
+}
+
+/* Tables */
+[data-theme="academy"] tr { border-color: rgba(30,61,110,0.08) !important; }
+[data-theme="academy"] tr:hover { background-color: rgba(30,61,110,0.03) !important; }
+
+/* Mobile nav */
+[data-theme="academy"] nav.fixed {
+  background-color: rgba(255,255,255,0.97) !important;
+  border-top-color: rgba(30,61,110,0.10) !important;
+}
+
+/* Modal overlays */
+[data-theme="academy"] .bg-black\/60,
+[data-theme="academy"] .bg-black\/70 {
+  background-color: rgba(26,40,64,0.55) !important;
+}
+
+/* ================================================================
+   ANALYTICS CHART COLORS — keep vivid across themes
    ================================================================ */
 .text-emerald-400 { color: #34d399 !important; }
 .text-amber-400   { color: #fbbf24 !important; }
@@ -444,7 +601,7 @@ select option {
 .text-purple-400  { color: #c084fc !important; }
 
 /* ================================================================
-   SMOOTH THEME TRANSITIONS on all elements
+   SMOOTH THEME TRANSITIONS
    ================================================================ */
 *, *::before, *::after {
   transition:
@@ -452,13 +609,33 @@ select option {
     border-color 0.25s ease,
     color 0.15s ease;
 }
+/* Academy: header toggle track (off state) fix */
+[data-theme="academy"] header .bg-white\/\[0\.15\] {
+  background-color: rgba(30, 61, 110, 0.18) !important;
+}
+
+/* Academy: toggle dot visibility on white header */
+[data-theme="academy"] header button > div > div[class*="rounded-full"][class*="bg-white"],
+[data-theme="academy"] header button div.absolute[class*="rounded-full"] {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 4px rgba(30, 61, 110, 0.35) !important;
+}
+
+/* Academy: toggle track (on state) dot stays white */
+[data-theme="academy"] header .bg-primary > div,
+[data-theme="academy"] header .bg-secondary > div {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2) !important;
+}
+/* Academy: header badge visibility fix */
+[data-theme="academy"] header div.rounded-full.border {
+  border-color: rgba(30, 61, 110, 0.40) !important;
+  background-color: rgba(30, 61, 110, 0.08) !important;
+  color: #1e3d6e !important;
+}
 
 /* Don't transition transforms/opacity (breaks animations) */
 [class*="animate"],
 [class*="motion"] {
   transition: none !important;
 }
-/* Footer background fix
-footer {
-  background-color: var(--bg) !important;
-} */

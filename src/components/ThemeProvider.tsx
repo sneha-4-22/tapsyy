@@ -1,13 +1,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
-export type ThemeId = "electric" | "midnight" | "paper";
+export type ThemeId = "electric" | "midnight" | "paper" | "academy";
 
 interface ThemeMeta {
   id: ThemeId;
   label: string;
   description: string;
-  preview: [string, string];   
+  preview: [string, string];
   emoji: string;
   bgColor: string;
 }
@@ -36,6 +36,14 @@ export const THEMES: ThemeMeta[] = [
     preview: ["#f0eeea", "#c0392b"],
     emoji: "📄",
     bgColor: "#f0eeea",
+  },
+  {
+    id: "academy",
+    label: "CRISIL Academy",
+    description: "Light blue-gray · Navy · IBM Plex Sans",
+    preview: ["#dde4ec", "#1e3d6e"],
+    emoji: "🏛️",
+    bgColor: "#dde4ec",
   },
 ];
 
@@ -69,12 +77,10 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
     const meta = THEMES.find((t) => t.id === theme)!;
     const html = document.documentElement;
 
-   
     html.setAttribute("data-theme", theme);
 
-
     html.style.backgroundColor = meta.bgColor;
-    html.style.color = theme === "paper" ? "#1a1008" : "#f0f0f8";
+    html.style.color = (theme === "paper" || theme === "academy") ? "#1a2840" : "#f0f0f8";
 
     localStorage.setItem(STORAGE_KEY, theme);
   }, [theme]);
@@ -97,7 +103,6 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
 export const ThemeToggle = () => {
   const { theme, setTheme, themeMeta } = useTheme();
   const [open, setOpen] = useState(false);
-
 
   useEffect(() => {
     if (!open) return;
@@ -139,11 +144,9 @@ export const ThemeToggle = () => {
               minWidth: "220px",
               backdropFilter: "blur(20px)",
               WebkitBackdropFilter: "blur(20px)",
-           
               transition: "none",
             }}
           >
-         
             <div
               style={{
                 fontFamily: "var(--font-mono)",
@@ -183,7 +186,6 @@ export const ThemeToggle = () => {
                     transition: "background 0.15s ease",
                   }}
                 >
-           
                   <div
                     style={{
                       width: "30px",
@@ -196,7 +198,6 @@ export const ThemeToggle = () => {
                       overflow: "hidden",
                     }}
                   >
-                
                     <div
                       style={{
                         position: "absolute",
@@ -276,7 +277,6 @@ export const ThemeToggle = () => {
           whiteSpace: "nowrap",
         }}
       >
-
         <div
           style={{
             width: "16px",

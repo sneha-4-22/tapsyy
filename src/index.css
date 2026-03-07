@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=DM+Serif+Display:ital@0;1&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -124,18 +124,18 @@ body,
 }
 
 
-.bg-background  { background-color: var(--bg)     !important; }
-.text-foreground { color: var(--fg)               !important; }
+.bg-background   { background-color: var(--bg)      !important; }
+.text-foreground { color: var(--fg)                  !important; }
 
-.text-muted-foreground { color: var(--fg-muted)   !important; }
+.text-muted-foreground { color: var(--fg-muted)      !important; }
 .bg-muted              { background-color: var(--muted) !important; }
 
-.text-primary    { color: var(--primary)           !important; }
-.bg-primary      { background-color: var(--primary) !important; }
-.text-primary-foreground { color: var(--primary-fg) !important; }
-.border-primary  { border-color: var(--primary)    !important; }
+.text-primary    { color: var(--primary)              !important; }
+.bg-primary      { background-color: var(--primary)   !important; }
+.text-primary-foreground { color: var(--primary-fg)   !important; }
+.border-primary  { border-color: var(--primary)       !important; }
 
-.text-secondary  { color: var(--secondary)         !important; }
+.text-secondary  { color: var(--secondary)            !important; }
 
 .text-destructive         { color: var(--destructive) !important; }
 .bg-destructive           { background-color: var(--destructive) !important; }
@@ -194,6 +194,14 @@ aside {
 [data-theme="paper"] .bg-black\/70 {
   background-color: rgba(26,16,8,0.55) !important;
 }
+
+/* Academy: primary button text must be white.
+   LearnerView uses inline style="...color: var(--primary-foreground)"
+   Tailwind's --primary-foreground is HSL numbers (not valid CSS color), so we
+   target elements that have inline style containing var(--primary) */
+[data-theme="academy"] .text-primary-foreground { color: #ffffff !important; }
+[data-theme="academy"] .bg-primary              { color: #ffffff !important; }
+
 
 .border-r, .border-l, .border-t, .border-b {
   border-color: var(--border);

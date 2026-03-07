@@ -316,7 +316,8 @@ const Assessment = ({
         <motion.button
           whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.02 }}
           onClick={() => onComplete(finalScore, selectedAnswers, questions)}
-          className="w-full py-3.5 rounded-2xl bg-primary text-primary-foreground font-heading font-bold text-sm flex items-center justify-center gap-2"
+          className="w-full py-3.5 rounded-2xl font-heading font-bold text-sm flex items-center justify-center gap-2"
+style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
         >
           Start Learning <ArrowRight className="w-4 h-4" />
         </motion.button>
@@ -403,7 +404,8 @@ const Assessment = ({
         <motion.button
           whileTap={{ scale: 0.97 }} whileHover={{ scale: 1.02 }}
           onClick={() => onComplete(finalScore, selectedAnswers, questions)}
-          className="w-full py-3.5 rounded-2xl bg-primary text-primary-foreground font-heading font-bold text-sm flex items-center justify-center gap-2"
+          className="w-full py-3.5 rounded-2xl font-heading font-bold text-sm flex items-center justify-center gap-2"
+style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
         >
           See My Full Report <Target className="w-4 h-4" />
         </motion.button>
@@ -464,8 +466,10 @@ const Assessment = ({
                 style={!isSelected ? { borderColor: "var(--border)", background: "var(--muted)", color: "var(--fg)" } : {}}
               >
                 <span
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs border shrink-0 font-bold ${isSelected ? "bg-primary text-primary-foreground border-transparent" : ""}`}
-                  style={!isSelected ? { background: "var(--bg)", borderColor: "var(--border)", color: "var(--fg-muted)" } : {}}
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs border shrink-0 font-bold ${isSelected ? "border-transparent" : ""}`}
+                  style={isSelected 
+  ? { background: "var(--primary)", color: "var(--primary-fg)", borderColor: "transparent" } 
+  : { background: "var(--bg)", borderColor: "var(--border)", color: "var(--fg-muted)" }}
                 >
                   {String.fromCharCode(65 + i)}
                 </span>

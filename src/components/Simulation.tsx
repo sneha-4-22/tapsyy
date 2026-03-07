@@ -192,7 +192,7 @@ const Simulation = ({ courseTitle, courseTopic, courseCards, courseId, onComplet
 
         {/* Note */}
         <div className="rounded-2xl px-4 py-3"
-          style={{ background: "rgba(var(--secondary-rgb,167,139,250),0.07)", border: "1px solid rgba(var(--secondary-rgb,167,139,250),0.2)" }}>
+          style={{ background: "var(--muted)", border: "1px solid var(--border)" }}>
           <p className="text-[11px] leading-relaxed" style={{ color: "var(--fg-muted)", opacity: 0.8 }}>
             💬 Write freely — there are{" "}
             <strong style={{ color: "var(--fg)" }}>no right or wrong answers</strong>.
@@ -204,8 +204,8 @@ const Simulation = ({ courseTitle, courseTopic, courseCards, courseId, onComplet
           whileTap={{ scale: 0.97 }}
           whileHover={{ scale: 1.02 }}
           onClick={startConversation}
-          className="w-full py-4 rounded-2xl font-heading font-extrabold text-sm flex items-center justify-center gap-2 text-white"
-          style={{ background: "linear-gradient(135deg, var(--secondary,#a78bfa) 0%, var(--primary,#7c3aed) 100%)" }}
+          className="w-full py-4 rounded-2xl font-heading font-extrabold text-sm flex items-center justify-center gap-2"
+          style={{ background: "var(--primary)", color: "var(--primary-fg)" }}
         >
           Begin Simulation <ArrowRight className="w-4 h-4" />
         </motion.button>
@@ -258,11 +258,12 @@ const Simulation = ({ courseTitle, courseTopic, courseCards, courseId, onComplet
                 transition={{ type: "spring", stiffness: 300, delay: 0.1 }}
                 className="w-14 h-14 rounded-2xl flex items-center justify-center"
                 style={{
-                  background: "rgba(var(--secondary-rgb,167,139,250),0.1)",
-                  border: "1px solid rgba(var(--secondary-rgb,167,139,250),0.2)",
+                 background: "color-mix(in srgb, var(--primary) 10%, transparent)",
+                  border: "1px solid color-mix(in srgb, var(--primary) 20%, transparent)",
+               
                 }}
               >
-                <Brain className="w-7 h-7 text-secondary" />
+                <Brain className="w-7 h-7 text-primary" />
               </motion.div>
 
               <motion.h2
@@ -310,10 +311,8 @@ const Simulation = ({ courseTitle, courseTopic, courseCards, courseId, onComplet
                     disabled={!inputValue.trim()}
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl font-heading font-bold text-xs"
                     style={{
-                      background: inputValue.trim()
-                        ? "linear-gradient(135deg,var(--secondary,#a78bfa),var(--primary,#7c3aed))"
-                        : "var(--muted)",
-                      color: inputValue.trim() ? "white" : "var(--fg-muted)",
+                      background: inputValue.trim() ? "var(--primary)" : "var(--muted)",
+color: inputValue.trim() ? "var(--primary-fg)" : "var(--fg-muted)",
                       border: "none",
                       opacity: inputValue.trim() ? 1 : 0.35,
                       transition: "all 0.2s",

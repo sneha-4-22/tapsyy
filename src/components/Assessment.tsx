@@ -439,7 +439,7 @@ const Assessment = ({
               const isCorrect = i === q.correctIndex;
               // For POST: reveal correct/wrong after answering
               // For PRE: just show selected state, no correct/wrong reveal
-              const revealResult = hasAnswered && type === "post";
+              const revealResult = false;
               const optClass = revealResult
                 ? isCorrect
                   ? "border-emerald-500/40 bg-emerald-500/5 text-emerald-400"

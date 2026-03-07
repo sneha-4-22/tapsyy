@@ -132,6 +132,7 @@ body,
 
 .text-primary    { color: var(--primary)              !important; }
 .bg-primary      { background-color: var(--primary)   !important; }
+.bg-secondary    { background-color: var(--secondary)  !important; }
 .text-primary-foreground { color: var(--primary-fg)   !important; }
 .border-primary  { border-color: var(--primary)       !important; }
 

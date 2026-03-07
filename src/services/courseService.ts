@@ -131,7 +131,7 @@ export const saveCards = async (
       if ("audioFileId" in card && card.audioFileId) payload.audioFileId = card.audioFileId;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const c = card as any;
-      if (c.imageUrl) payload.imageUrl = c.imageUrl;
+      if (c.imageUrl) payload.imageUrl = c.imageUrl.substring(0, 255);
       if (c.imageFileId) payload.imageFileId = c.imageFileId;
       if (c.moduleId) payload.moduleId = c.moduleId;
       return db.createDocument(DB_ID, CARDS_COL, ID.unique(), payload);

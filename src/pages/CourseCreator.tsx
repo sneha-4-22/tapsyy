@@ -62,11 +62,19 @@ const extractCourseData = async (conversation: string): Promise<Partial<CourseDa
             text: `Extract course details from this conversation and return ONLY valid JSON with these fields:
 {"skill":"","audience":"","careerStage":"Mid-career","skillLevel":"Intermediate","goal":"","challenges":"","context":"","cardCount":10}
 
-Important: cardCount should be whatever number the user mentioned (5, 8, 10, 15, 20, 25, etc). If they didn't mention a number, default to 10.
+You are an intelligent assistant. Read this entire conversation carefully and extract what the user wants.
+
+The user is building a microlearning course. Understand the full context — they may have mentioned the topic directly, uploaded a file, or described it indirectly. Use your intelligence to figure out:
+- What is the main topic/skill this course should be about?
+- Who are the learners?
+- What is the learning goal?
+- What challenges do learners face?
+- How many cards do they want?
+
 Conversation: ${conversation}
 
-
-Return ONLY the JSON object, no markdown.`,
+Return ONLY this JSON, no markdown:
+{"skill":"","audience":"","careerStage":"Mid-career","skillLevel":"Intermediate","goal":"","challenges":"","context":"","cardCount":10}`,
           }],
         }],
         generationConfig: { temperature: 0, maxOutputTokens: 1024 },
@@ -335,7 +343,7 @@ const CourseCreator = () => {
         ? `${newLog}\n[Document content available: ${uploadedFile.content.slice(0, 1000)}]`
         : newLog;
 
-      const shouldForce = turnCount >= 5;
+      const shouldForce = false;
       const aiText = shouldForce ? "READY_TO_GENERATE" : await geminiChat(SYSTEM_PROMPT, userText, contextWithFile);
 
       removeMessage(typingId);
@@ -391,12 +399,13 @@ const CourseCreator = () => {
       setProgress(8);
 
       // ── Token check (from naye wale ka logic) ──
-      const extracted = await extractCourseData(
-        uploadedFile ? `${log}\n[Document: ${uploadedFile.content}]` : log
-      );
+     const firstUserMessage = log.split("\nUser:")[1]?.split("\n")[0]?.trim() ?? "";
+const extracted = await extractCourseData(
+  `${uploadedFile ? `${log}\n[Document: ${uploadedFile.content}]` : log}\n\n[HINT: User's first message was: "${firstUserMessage}" — this is most likely the course topic]`
+);
 
       const courseData: CourseData = {
-        skill: extracted.skill || "Professional Skills",
+        skill: extracted.skill || "",
         audience: extracted.audience || "Professionals",
         careerStage: extracted.careerStage || "Mid-career",
         skillLevel: extracted.skillLevel || "Intermediate",
@@ -413,6 +422,11 @@ const CourseCreator = () => {
         const limit = usage.tokensLimit === -1 ? "∞" : usage.tokensLimit.toLocaleString();
         setStatusText(`Token limit reached (${used} / ${limit}). Resets ${new Date(usage.resetAt).toLocaleDateString()}.`);
         setGenerating(false);
+        return;
+      }
+      if (!courseData.skill) {
+        setGenerating(false);
+        addMessage({ role: "ai", content: "Hmm, I couldn't figure out the topic. What is this course about?" });
         return;
       }
 

@@ -193,56 +193,46 @@ export const generateAIImage = async (
   onProgress: (msg: string) => void
 ): Promise<{ fileId: string; url: string } | null> => {
   try {
-    onProgress(`🎨 Generating image for "${cardTitle}"...`);
+    onProgress(`🎨 Fetching image for "${cardTitle}"...`);
 
-    const prompt = `Minimalist dark background illustration for a microlearning card about "${cardTitle}" in context of "${topic}". Abstract, modern, professional, no text, dark mood with neon green and purple accents, suitable for mobile education app. High quality, visually striking.`;
+    // Keywords: card title + topic
+    const query = `${cardTitle} ${topic}`.slice(0, 100);
 
     const res = await fetch(
-      `${BASE}/models/gemini-2.5-flash-image:generateContent?key=${API_KEY}`,
+      `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=3&orientation=landscape`,
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
-        }),
+        headers: {
+          Authorization: `Client-ID ${import.meta.env.VITE_UNSPLASH_ACCESS_KEY}`,
+        },
       }
     );
 
     if (!res.ok) {
-      console.warn("Image generation API failed for:", cardTitle);
+      console.warn("Unsplash fetch failed for:", cardTitle);
       return null;
     }
 
     const data = await res.json();
-    // Find the IMAGE part in the response
-    const parts = data.candidates?.[0]?.content?.parts ?? [];
-    const imagePart = parts.find((p: any) => p.inlineData?.mimeType?.startsWith("image/"));
-    const b64 = imagePart?.inlineData?.data;
+    const photos = data.results;
 
-    if (!b64) {
-      console.warn("No image data returned for:", cardTitle);
-      return null;
+    if (!photos || photos.length === 0) {
+      const fallbackRes = await fetch(
+        `https://api.unsplash.com/search/photos?query=${encodeURIComponent(topic)}&per_page=3&orientation=landscape`,
+        { headers: { Authorization: `Client-ID ${import.meta.env.VITE_UNSPLASH_ACCESS_KEY}` } }
+      );
+      const fallbackData = await fallbackRes.json();
+      const fallbackPhotos = fallbackData.results;
+      if (!fallbackPhotos || fallbackPhotos.length === 0) return null;
+      const fallbackPhoto = fallbackPhotos[Math.floor(Math.random() * fallbackPhotos.length)];
+      return { fileId: "", url: fallbackPhoto.urls.small };
     }
 
-    onProgress(`🎨 Uploading image for "${cardTitle}"...`);
-    const mimeType = imagePart.inlineData.mimeType ?? "image/png";
-    const binaryString = atob(b64);
-    const bytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-    const blob = new Blob([bytes], { type: mimeType });
-    const ext = mimeType.split("/")[1] ?? "png";
-    const imageFile = new File([blob], `card-image-${Date.now()}.${ext}`, { type: mimeType });
+    const photo = photos[Math.floor(Math.random() * photos.length)];
+   const url = photo.urls.small;
 
-    const fileId = ID.unique();
-    await storage.createFile(BUCKET_ID, fileId, imageFile);
-
-    const url = storage.getFileView(BUCKET_ID, fileId).toString();
-    return { fileId, url };
+    return { fileId: "", url };
   } catch (e) {
-    console.warn("AI image generation failed:", e);
+    console.warn("Unsplash image fetch failed:", e);
     return null;
   }
 };
@@ -346,9 +336,9 @@ PODCAST: {"type":"podcast","title":"Deep Dive: [specific aspect]"}
 
 Return ONLY the JSON array with exactly ${cardCount} cards.`;
 
-  const data = await gemini("gemini-3-flash-preview", {
+  const data = await gemini("gemini-2.5-flash", {
     contents: [{ parts: [{ text }] }],
-    generationConfig: { temperature: 0.8, maxOutputTokens: 4096 },
+    generationConfig: { temperature: 0.8, maxOutputTokens: 8192 },
   });
 
   const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
@@ -492,9 +482,7 @@ export const generateFullCourse = async (
     if (imageData) {
       card.imageUrl = imageData.url;
       card.imageFileId = imageData.fileId;
-      // Image generation tokens are harder to track from Gemini image API;
-      // apply a flat estimate per image (Gemini image ≈ 500 tokens)
-      totalTokens += 500;
+    
     }
   }
 

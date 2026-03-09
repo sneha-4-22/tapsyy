@@ -38,20 +38,31 @@ export const generateAssessmentFromContent = async (
   const contentParts: string[] = [];
   courseCards.forEach((card, idx) => {
     if (card.type === "info" && card.title)
-      contentParts.push(`[Card ${idx + 1} - Concept] "${card.title}": ${card.body ?? ""}`);
+      contentParts.push(`${idx + 1}. [info] "${card.title}": ${(card.body ?? "").slice(0, 60)}`);
     else if (card.type === "quiz" && card.question) {
       const correct = card.options?.find((o) => o.isCorrect)?.text ?? "";
-      contentParts.push(
-        `[Card ${idx + 1} - Quiz] Q: "${card.question}" → Correct: "${correct}". ${card.explanation ? `Explanation: ${card.explanation}` : ""}`
-      );
+      contentParts.push(`${idx + 1}. [quiz] "${card.question.slice(0, 60)}" A: "${correct}"`);
     } else if (card.type === "poll" && card.question)
-      contentParts.push(`[Card ${idx + 1} - Poll] "${card.question}"`);
+      contentParts.push(`${idx + 1}. [poll] "${card.question.slice(0, 50)}"`);
     else if (card.type === "video" && card.title)
-      contentParts.push(`[Card ${idx + 1} - Video] "${card.title}": ${card.body ?? ""}`);
+      contentParts.push(`${idx + 1}. [video] "${card.title}"`);
     else if (card.type === "podcast" && card.title)
-      contentParts.push(`[Card ${idx + 1} - Deep Dive] "${card.title}"`);
+      contentParts.push(`${idx + 1}. [podcast] "${card.title}"`);
   });
 
+  const targetQ = Math.min(10, Math.max(5, Math.floor(contentParts.length / 3)));
+
+  const prompt = `Topic: "${topic}"
+Course has ${contentParts.length} cards:
+${contentParts.join("\n")}
+
+Generate exactly ${targetQ} MCQs covering different cards above.
+Each question: 4 short options, 1 correct.
+
+Return ONLY this JSON array (no markdown, no text before or after):
+[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"sourceCardIndex":0,"sourceCardType":"info","conceptTag":"..."},...]
+
+Generate all ${targetQ} questions now:`;
 
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
@@ -59,36 +70,56 @@ export const generateAssessmentFromContent = async (
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: `You are creating a knowledge assessment for a microlearning course on: "${topic}"
-
-This course has ${courseCards.length} cards. Here is the complete course content:
-
-${contentParts.join("\n\n")}
-
-Generate between 3 and 20 MCQs that COMPREHENSIVELY cover this content.
-Rules:
-- Each question MUST come from a specific card (record 0-based index)
-- Each question has exactly 4 options (A–D), one correct
-- Mix easy and medium difficulty
-- Derive questions DIRECTLY from content above
-
-Return ONLY a valid JSON array, no markdown:
-[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"sourceCardIndex":0,"sourceCardType":"info","conceptTag":"Short label"}]`,
-          }],
-        }],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 6000, // ~600 tokens per question × 10 = 6000
+        },
       }),
     }
   );
+
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err?.error?.message ?? "Gemini API error");
+  }
+
   const data = await res.json();
-  const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "[]";
-  const parsed = JSON.parse(raw.replace(/```json\n?|```\n?/g, "").trim());
-  return parsed.map((q: any, i: number) => ({
-    question: q.question ?? "",
-    options: q.options ?? [],
-    correctIndex: q.correctIndex ?? 0,
+  const raw: string = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+
+  // Extract JSON array robustly
+  const match = raw.match(/\[[\s\S]*\]/);
+  if (!match) throw new Error("No JSON array found in response");
+
+  let jsonStr = match[0];
+
+  // Fix truncated JSON — remove last incomplete object
+  if (!jsonStr.endsWith("]")) {
+    const lastComplete = jsonStr.lastIndexOf("},");
+    if (lastComplete !== -1) {
+      jsonStr = jsonStr.slice(0, lastComplete + 1) + "]";
+    } else {
+      jsonStr = "[]";
+    }
+  }
+
+  let parsed: any[] = [];
+  try {
+    parsed = JSON.parse(jsonStr);
+  } catch {
+    throw new Error("Failed to parse assessment JSON");
+  }
+
+  const valid = parsed.filter(
+    (q) => q.question && Array.isArray(q.options) && q.options.length === 4
+  );
+
+  if (valid.length === 0) throw new Error("No valid questions in response");
+
+  return valid.map((q: any, i: number) => ({
+    question: q.question,
+    options: q.options,
+    correctIndex: typeof q.correctIndex === "number" ? q.correctIndex : 0,
     sourceCardIndex: q.sourceCardIndex ?? i % courseCards.length,
     sourceCardType: q.sourceCardType ?? "info",
     conceptTag: q.conceptTag ?? topic,
@@ -98,35 +129,13 @@ Return ONLY a valid JSON array, no markdown:
 export const generateAssessmentQuestions = async (
   topic: string
 ): Promise<AssessmentQuestion[]> => {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: `Generate 5 MCQs to assess foundational knowledge of: "${topic}"
-Each question has 4 options, one correct. Be practical, not trivial.
-Return ONLY valid JSON array:
-[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"sourceCardIndex":0,"sourceCardType":"info","conceptTag":"topic"}]`,
-          }],
-        }],
-        generationConfig: { temperature: 0.6, maxOutputTokens: 2048 },
-      }),
-    }
-  );
-  const data = await res.json();
-  const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "[]";
-  const parsed = JSON.parse(raw.replace(/```json\n?|```\n?/g, "").trim());
-  return parsed.map((q: any, i: number) => ({
-    question: q.question ?? "",
-    options: q.options ?? [],
-    correctIndex: q.correctIndex ?? 0,
-    sourceCardIndex: i,
-    sourceCardType: "info",
-    conceptTag: topic,
-  }));
+  return generateAssessmentFromContent(topic, [
+    { type: "info", title: topic, body: `Core concepts of ${topic}` },
+    { type: "info", title: "Key principles", body: "Fundamentals and best practices" },
+    { type: "info", title: "Application", body: "Real-world usage and examples" },
+    { type: "info", title: "Common mistakes", body: "What to avoid" },
+    { type: "info", title: "Advanced tips", body: "Expert level insights" },
+  ]);
 };
 
 const ScoreRing = ({ score, size = 100 }: { score: number; size?: number }) => {

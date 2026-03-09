@@ -784,7 +784,11 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
   };
   const handleSaveCard = async (updated: Partial<CourseCard>, cardId: string) => {
     await updateCard(cardId, updated);
-    setCards(p => p.map(c => c.id === cardId ? ({ ...c, ...updated } as CourseCard) : c));
+    const u = updated as any;
+    if (u.imageFileId && !u.imageUrl) {
+      u.imageUrl = `${import.meta.env.VITE_APPWRITE_ENDPOINT}/storage/buckets/${import.meta.env.VITE_APPWRITE_AUDIO_BUCKET_ID}/files/${u.imageFileId}/view?project=${import.meta.env.VITE_APPWRITE_PROJECT_ID}`;
+    }
+    setCards(p => p.map(c => c.id === cardId ? ({ ...c, ...u } as CourseCard) : c));
   };
   const handleReorder = async (newCards: CourseCard[]) => {
     setCards(newCards);
@@ -1198,8 +1202,9 @@ const [confirmDeleteModuleId, setConfirmDeleteModuleId] = useState<string | null
                             const user = await getCurrentUser();
                             if (user) await consumeTokens(user.$id, 800 * qs.length);
                           } catch { /* empty */ }
-                        } catch {
-                          toast({ title: "Failed to generate", variant: "destructive" });
+                        } catch (err) {
+                          console.error("Assessment generation error:", err);
+                          toast({ title: "Failed to generate", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
                         }
                         setAssessmentLoading(false);
                       }}

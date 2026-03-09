@@ -16,10 +16,10 @@ const BUCKET_ID = import.meta.env.VITE_APPWRITE_AUDIO_BUCKET_ID;
 const uploadImage = async (file: File): Promise<{ fileId: string; url: string } | null> => {
   try {
     const result = await storage.createFile(BUCKET_ID, ID.unique(), file);
+    // URL sirf preview ke liye — DB mein nahi jayega
     const url = storage.getFileView(BUCKET_ID, result.$id).toString();
     return { fileId: result.$id, url };
   } catch (e) {
-    console.error("Image upload failed:", e);
     return null;
   }
 };
@@ -130,8 +130,8 @@ export const EditCardModal = ({
     setSaving(true);
     try {
       const update: Record<string, unknown> = {};
-      if (card.type === "info") { update.title = title; update.body = body; update.emoji = emoji; update.imageUrl = imageUrl ?? null; update.imageFileId = imageFileId ?? null; }
-      if (card.type === "video") { update.title = title; update.videoUrl = videoUrl; update.body = body; update.imageUrl = imageUrl ?? null; update.imageFileId = imageFileId ?? null; }
+      if (card.type === "info") { update.title = title; update.body = body; update.imageUrl = imageFileId ? null : (imageUrl ?? null); update.imageFileId = imageFileId ?? null; }
+      if (card.type === "video") { update.title = title; update.videoUrl = videoUrl; update.body = body; update.imageUrl = imageFileId ? null : (imageUrl ?? null); update.imageFileId = imageFileId ?? null; }
       if (card.type === "podcast") { update.title = title; update.videoUrl = linkUrl.trim() || null; }
       if (card.type === "quiz" || card.type === "poll") { update.question = question; update.options = options; }
       update.moduleId = moduleId ?? null;

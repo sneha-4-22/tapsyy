@@ -501,18 +501,7 @@ const LearnerView = () => {
     return modules.filter((m) => ids.has(m.id));
   };
 
-  const isLastCardOfModule = (cardIdx: number, cards: CourseCard[]): boolean => {
-    const card = cards[cardIdx];
-    const moduleId = (card as any).moduleId;
-    if (!moduleId) return false;
-    const nextCard = cards[cardIdx + 1];
-    if (!nextCard) return false;
-    const nextModuleId = (nextCard as any).moduleId;
-    if (moduleId === nextModuleId) return false;
-    return !cards.slice(cardIdx + 1).some((c) => (c as any).moduleId === moduleId);
-  };
-
-  // ── Completion gate ────────────────────────────────────────────────────────
+  
   const canProceed = (): boolean => {
     const card = adaptiveCards[current];
     if (!card) return true;
@@ -714,7 +703,13 @@ const LearnerView = () => {
     const isAdaptive = course?.adaptiveMode === true;
 
     if (!isAdaptive) {
-      setAdaptiveCards(allCards);
+      const sorted = [...allCards].sort((a, b) => {
+        const modA = modules.findIndex(m => m.id === (a as any).moduleId);
+        const modB = modules.findIndex(m => m.id === (b as any).moduleId);
+        if (modA !== modB) return modA - modB;
+        return (a.order ?? 0) - (b.order ?? 0);
+      });
+      setAdaptiveCards(sorted);
       setCurrent(0);
       setPhase("learning");
       return;
@@ -756,48 +751,36 @@ const LearnerView = () => {
   };
 
   // ── Navigation ─────────────────────────────────────────────────────────────
-  const goNext = () => {
+const goNext = () => {
     const card = adaptiveCards[current];
-
-    // Quiz two-step: after answering, first show explanation
     if (card?.type === "quiz" && cardSubPhase === "main") {
       setCardSubPhase("explanation");
       return;
     }
-
-    // Reset per-card state
     setCardSubPhase("main");
     setSelectedAnswer(null);
-
     const nextIdx = current + 1;
-
-    // Course finished
     if (nextIdx >= adaptiveCards.length) {
       markCardReached(nextIdx);
       setShowConfetti(true);
       setPhase("simulation");
       return;
     }
+    const currentModuleId = (card as any)?.moduleId;
+    const nextCard = adaptiveCards[nextIdx];
+    const nextModuleId = (nextCard as any)?.moduleId;
 
-    // Module boundary check
-    const modulesWithCards = getModulesWithCards(adaptiveCards);
-    if (modulesWithCards.length > 0 && isLastCardOfModule(current, adaptiveCards)) {
+    if (currentModuleId && nextModuleId && currentModuleId !== nextModuleId) {
       const completedMod = getCardModule(card);
-      const nextCard = adaptiveCards[nextIdx];
       const nextMod = getCardModule(nextCard);
-      const nextModuleId = (nextCard as any).moduleId;
-      const nextModuleCardCount = nextModuleId
-        ? adaptiveCards.filter((c) => (c as any).moduleId === nextModuleId).length
-        : 0;
-      const completedModIdx = completedMod
-        ? modulesWithCards.findIndex((m) => m.id === completedMod.id) + 1
-        : 0;
+      const nextModuleCardCount = adaptiveCards.filter((c) => (c as any).moduleId === nextModuleId).length;
+      const allModulesWithCards = getModulesWithCards(adaptiveCards);
+      const completedModIdx = completedMod ? allModulesWithCards.findIndex((m) => m.id === completedMod.id) + 1 : 0;
       markCardReached(nextIdx);
       setPendingTransition({ completedModule: completedMod, nextModule: nextMod, nextCardIndex: nextIdx, nextModuleCardCount, completedModuleIndex: completedModIdx });
       setPhase("module-transition");
       return;
     }
-
     markCardReached(nextIdx);
     setCurrent(nextIdx);
   };

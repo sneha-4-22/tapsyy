@@ -41,8 +41,12 @@ const toCard = (doc: any): CourseCard => {
   const base = { id: doc.$id, courseId: doc.courseId, order: doc.order, moduleId: doc.moduleId ?? undefined };
   const options = doc.options ? JSON.parse(doc.options) : [];
 
+  const reconstructedImageUrl = doc.imageFileId
+    ? `${import.meta.env.VITE_APPWRITE_ENDPOINT}/storage/buckets/${import.meta.env.VITE_APPWRITE_AUDIO_BUCKET_ID}/files/${doc.imageFileId}/view?project=${import.meta.env.VITE_APPWRITE_PROJECT_ID}`
+    : doc.imageUrl ?? undefined;
+
   const imageFields = {
-    ...(doc.imageUrl ? { imageUrl: doc.imageUrl } : {}),
+    ...(reconstructedImageUrl ? { imageUrl: reconstructedImageUrl } : {}),
     ...(doc.imageFileId ? { imageFileId: doc.imageFileId } : {}),
   };
 
@@ -87,6 +91,7 @@ export const getCourseCards = async (courseId: string): Promise<CourseCard[]> =>
   const res = await db.listDocuments(DB_ID, CARDS_COL, [
     Query.equal("courseId", courseId),
     Query.orderAsc("order"),
+    Query.limit(500),
   ]);
   return res.documents.map(toCard);
 };
@@ -151,6 +156,7 @@ export const updateCard = async (cardId: string, data: Partial<any>): Promise<vo
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const payload: any = { ...data };
   if (data.options) payload.options = JSON.stringify(data.options);
+  if (payload.imageUrl) payload.imageUrl = payload.imageUrl.substring(0, 255);
   await db.updateDocument(DB_ID, CARDS_COL, cardId, payload);
 };
 

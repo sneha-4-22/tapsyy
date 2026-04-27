@@ -808,7 +808,7 @@ const Landing = () => {
         style={{ borderTop: "1px solid var(--border)", background: "var(--bg)" }}
       >
         <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-10 mb-12 text-left">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-10 mb-12 text-left">
 
             {/* Brand */}
             <div className="col-span-2">
@@ -816,23 +816,9 @@ const Landing = () => {
                 <Zap className="w-6 h-6" style={{ color: "var(--primary)" }} />
                 <span className="font-heading text-xl font-bold" style={{ color: "var(--fg)" }}>tapsy</span>
               </div>
-              <p className="text-sm max-w-xs leading-relaxed mb-5" style={{ color: "var(--fg-muted)" }}>
+              <p className="text-sm max-w-xs leading-relaxed" style={{ color: "var(--fg-muted)" }}>
                 Microlearning for the modern world. Turn any topic into a tappable, shareable experience.
               </p>
-              <a
-                href="https://app.everydayseries.ai"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs transition-all"
-                style={{
-                  background: "var(--muted)",
-                  border: "1px solid var(--border)",
-                  color: "var(--fg-muted)",
-                }}
-              >
-                <Globe className="w-3 h-3" />
-                Built on Everyday Series tech
-              </a>
             </div>
 
             {/* Product */}
@@ -864,47 +850,13 @@ const Landing = () => {
               </Link>
             </div>
 
-            {/* Everyday Series */}
-            <div className="flex flex-col gap-3">
-              <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "var(--fg-subtle)" }}>
-                Everyday Series
-              </span>
-              {[
-                { href: "https://everydayseries.com/about", label: "About ES" },
-                { href: "https://everydayseries.com/blogs", label: "Blog" },
-                { href: "https://everydayseries.com/careers", label: "Careers" },
-              ].map(link => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm transition-colors"
-                  style={{ color: "var(--fg-muted)" }}
-                  onMouseEnter={e => (e.currentTarget.style.color = "var(--fg)")}
-                  onMouseLeave={e => (e.currentTarget.style.color = "var(--fg-muted)")}
-                >
-                  {link.label}
-                </a>
-              ))}
-              <a
-                href="https://everydayseries.com/marketplace"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sm font-medium transition-colors"
-                style={{ color: "var(--primary)" }}
-              >
-                Explore More Apps ↗
-              </a>
-            </div>
-
             {/* Legal */}
             <div className="flex flex-col gap-3">
               <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "var(--fg-subtle)" }}>Legal</span>
               {[
-                { href: "https://everydayseries.com/book-call", label: "Contact" },
-                { href: "https://everydayseries.com/privacy", label: "Privacy Policy" },
-                { href: "https://everydayseries.com/terms-of-service", label: "Terms of Service" },
+              //  { href: "https://everydayseries.com/book-call", label: "Contact" },
+               // { href: "https://everydayseries.com/privacy", label: "Privacy Policy" },
+               // { href: "https://everydayseries.com/terms-of-service", label: "Terms of Service" },
               ].map(link => (
                 <a
                   key={link.href}
@@ -921,7 +873,7 @@ const Landing = () => {
               ))}
               <div className="flex gap-3 mt-2">
                 <a
-                  href="https://everydayseries.com"
+                  href="/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="p-1.5 rounded-lg glass-card transition-colors"
@@ -932,7 +884,7 @@ const Landing = () => {
                   <Globe className="w-4 h-4" />
                 </a>
                 <a
-                  href="https://everydayseries.com/book-call"
+                  href="/"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="p-1.5 rounded-lg glass-card transition-colors"
@@ -948,22 +900,10 @@ const Landing = () => {
 
           {/* Bottom bar */}
           <div
-            className="pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-xs"
+            className="pt-6 flex items-center justify-center text-xs"
             style={{ borderTop: "1px solid var(--border)", color: "var(--fg-muted)" }}
           >
             <p>© 2026 Tapsy. All rights reserved.</p>
-            <a
-              href="https://everydayseries.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 transition-colors"
-              style={{ color: "var(--fg-muted)" }}
-              onMouseEnter={e => (e.currentTarget.style.color = "var(--fg)")}
-              onMouseLeave={e => (e.currentTarget.style.color = "var(--fg-muted)")}
-            >
-              A product by
-              <span className="font-bold" style={{ color: "var(--fg-subtle)" }}>Everyday Series</span>
-            </a>
           </div>
         </div>
       </footer>
